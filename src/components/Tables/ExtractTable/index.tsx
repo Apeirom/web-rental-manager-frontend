@@ -28,6 +28,18 @@ import { IProperty } from 'interfaces/property';
 import { ExtractBatchService } from 'services/extract_service';
 import { ExtractBatchModal } from 'components/Modals/ExtractBatchModal';
 import { ReconciliationModal } from 'components/Modals/ReconciliationModal';
+import {
+    AdvancedFilterField,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter,
+    TableAdvancedFilters
+} from 'components/common/TableAdvancedFilters';
+import {
+    FullWidthInputNumber,
+    FullWidthSelect
+} from 'components/common/TableAdvancedFilters/styles';
+import { FILTER_DEBOUNCE_MS, MONTH_OPTIONS } from 'constants/filters';
 
 // Imports de estilos
 import {
@@ -54,8 +66,29 @@ const getPropertyOwnerNames = (property: IProperty): string => {
         : 'Sem proprietário cadastrado';
 };
 
+interface ExtractAdvancedFiltersState {
+    tenant_name: string;
+    owner_name: string;
+    real_estate_name: string;
+    property_name: string;
+    property_address: string;
+    room_name: string;
+    month_ref?: number;
+    year_ref?: number;
+}
+
+const INITIAL_EXTRACT_ADVANCED_FILTERS: ExtractAdvancedFiltersState = {
+    tenant_name: '',
+    owner_name: '',
+    real_estate_name: '',
+    property_name: '',
+    property_address: '',
+    room_name: '',
+    month_ref: undefined,
+    year_ref: undefined
+};
+
 export const ExtractTable: React.FC = () => {
-    // ESTADOS AGORA GUARDAM "BATCHES"
     const [batches, setBatches] = useState<IExtractBatch[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(false);
@@ -74,11 +107,31 @@ export const ExtractTable: React.FC = () => {
     const [isReconciledFilter, setIsReconciledFilter] = useState<
         boolean | null
     >(null);
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<ExtractAdvancedFiltersState>(INITIAL_EXTRACT_ADVANCED_FILTERS);
+    const [appliedFilters, setAppliedFilters] =
+        useState<ExtractAdvancedFiltersState>(INITIAL_EXTRACT_ADVANCED_FILTERS);
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({
+        ...appliedFilters
+    });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_EXTRACT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_EXTRACT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const handleCreateNew = () => {
         setEditingBatch(null);
@@ -102,10 +155,26 @@ export const ExtractTable: React.FC = () => {
             const response = await ExtractBatchService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
                 only_active_contracts: onlyActiveContracts,
                 is_reconciled:
-                    isReconciledFilter !== null ? isReconciledFilter : undefined
+                    isReconciledFilter !== null
+                        ? isReconciledFilter
+                        : undefined,
+                tenant_name: normalizeStringFilter(appliedFilters.tenant_name),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
+                real_estate_name: normalizeStringFilter(
+                    appliedFilters.real_estate_name
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                ),
+                room_name: normalizeStringFilter(appliedFilters.room_name),
+                month_ref: appliedFilters.month_ref,
+                year_ref: appliedFilters.year_ref
             });
             setBatches(response.data);
             setTotal(response.total);
@@ -114,12 +183,18 @@ export const ExtractTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, isReconciledFilter, tableParams]);
+    }, [
+        onlyActiveContracts,
+        searchText,
+        isReconciledFilter,
+        appliedFilters,
+        tableParams
+    ]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchBatches();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchBatches]);
 
@@ -357,7 +432,7 @@ export const ExtractTable: React.FC = () => {
             <Toolbar>
                 <FiltersArea>
                     <Input.Search
-                        placeholder="Buscar por proprietário ou imóvel..."
+                        placeholder="Buscar por proprietário, inquilino, imóvel ou endereço..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
@@ -395,6 +470,11 @@ export const ExtractTable: React.FC = () => {
                             Apenas Contratos Ativos
                         </span>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -414,6 +494,122 @@ export const ExtractTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TableAdvancedFilters
+                isOpen={isAdvancedOpen}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            >
+                <AdvancedFilterField label="Inquilino">
+                    <Input
+                        placeholder="Nome do inquilino"
+                        allowClear
+                        value={draftFilters.tenant_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                tenant_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Proprietário">
+                    <Input
+                        placeholder="Nome do proprietário"
+                        allowClear
+                        value={draftFilters.owner_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                owner_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Imobiliária">
+                    <Input
+                        placeholder="Nome da imobiliária"
+                        allowClear
+                        value={draftFilters.real_estate_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                real_estate_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Nome do Imóvel">
+                    <Input
+                        placeholder="Nome do imóvel"
+                        allowClear
+                        value={draftFilters.property_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Endereço do Imóvel">
+                    <Input
+                        placeholder="Rua, número ou bairro"
+                        allowClear
+                        value={draftFilters.property_address}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_address: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Quarto / Unidade">
+                    <Input
+                        placeholder="Ex: Quarto 101"
+                        allowClear
+                        value={draftFilters.room_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                room_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Mês de Referência">
+                    <FullWidthSelect
+                        placeholder="Selecione o mês"
+                        allowClear
+                        value={draftFilters.month_ref}
+                        options={MONTH_OPTIONS}
+                        onChange={(val) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                month_ref:
+                                    typeof val === 'number' ? val : undefined
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Ano de Referência">
+                    <FullWidthInputNumber
+                        placeholder="Ex: 2026"
+                        min={1900}
+                        max={2100}
+                        precision={0}
+                        value={draftFilters.year_ref}
+                        onChange={(val) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                year_ref:
+                                    typeof val === 'number' ? val : undefined
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+            </TableAdvancedFilters>
 
             <Table
                 columns={columns}

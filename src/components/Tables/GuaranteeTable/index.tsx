@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
     Table,
     Button,
+    Input,
     Select,
     Space,
     Tooltip,
@@ -14,7 +15,27 @@ import { formatBRL, formatDate } from 'utils/formatters';
 import { IGuarantee, GuaranteeTypeEnum } from 'interfaces/guarantee';
 import { GuaranteeService } from 'services/guarantee_service';
 import { GuaranteeModal } from 'components/Modals/GuaranteeModal';
+import {
+    AdvancedFilterField,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter,
+    TableAdvancedFilters
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS, GUARANTEE_TYPE_OPTIONS } from 'constants/filters';
 import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+
+interface GuaranteeAdvancedFiltersState {
+    guarantor_name: string;
+    guarantor_document_number: string;
+    insurance_company: string;
+}
+
+const INITIAL_GUARANTEE_ADVANCED_FILTERS: GuaranteeAdvancedFiltersState = {
+    guarantor_name: '',
+    guarantor_document_number: '',
+    insurance_company: ''
+};
 
 export const GuaranteeTable: React.FC = () => {
     const [guarantees, setGuarantees] = useState<IGuarantee[]>([]);
@@ -25,13 +46,37 @@ export const GuaranteeTable: React.FC = () => {
         null
     );
 
-    // Novo filtro por Tipo
     const [typeFilter, setTypeFilter] = useState<GuaranteeTypeEnum | ''>('');
+    const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<GuaranteeAdvancedFiltersState>(
+            INITIAL_GUARANTEE_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<GuaranteeAdvancedFiltersState>(
+            INITIAL_GUARANTEE_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({
+        ...appliedFilters
+    });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_GUARANTEE_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_GUARANTEE_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchGuarantees = useCallback(async () => {
         setLoading(true);
@@ -40,7 +85,17 @@ export const GuaranteeTable: React.FC = () => {
             const response = await GuaranteeService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                guarantee_type: typeFilter || undefined
+                search_term: normalizeStringFilter(searchText),
+                guarantee_type: typeFilter || undefined,
+                guarantor_name: normalizeStringFilter(
+                    appliedFilters.guarantor_name
+                ),
+                guarantor_document_number: normalizeStringFilter(
+                    appliedFilters.guarantor_document_number
+                ),
+                insurance_company: normalizeStringFilter(
+                    appliedFilters.insurance_company
+                )
             });
             setGuarantees(response.data);
             setTotal(response.total);
@@ -49,12 +104,12 @@ export const GuaranteeTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [typeFilter, tableParams]);
+    }, [typeFilter, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchGuarantees();
-        }, 300);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchGuarantees]);
 
@@ -163,28 +218,29 @@ export const GuaranteeTable: React.FC = () => {
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <span
-                        style={{
-                            fontSize: '14px',
-                            fontWeight: 500,
-                            color: '#495057'
+                    <Input.Search
+                        placeholder="Buscar por fiador, documento ou seguradora..."
+                        allowClear
+                        onChange={(e) => {
+                            setSearchText(e.target.value);
+                            setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
-                    >
-                        Filtrar por:
-                    </span>
+                        style={{ width: 280 }}
+                    />
                     <Select
                         placeholder="Todos os Tipos"
                         allowClear
-                        style={{ width: 220 }}
+                        style={{ width: 200 }}
                         onChange={(value) => {
                             setTypeFilter(value || '');
                             setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
-                        options={[
-                            { value: 'deposit', label: 'Caução (Depósito)' },
-                            { value: 'guarantor', label: 'Fiador' },
-                            { value: 'bail_insurance', label: 'Seguro Fiança' }
-                        ]}
+                        options={GUARANTEE_TYPE_OPTIONS}
+                    />
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
                     />
                 </FiltersArea>
                 <Space>
@@ -204,6 +260,52 @@ export const GuaranteeTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TableAdvancedFilters
+                isOpen={isAdvancedOpen}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            >
+                <AdvancedFilterField label="Nome do Fiador">
+                    <Input
+                        placeholder="Nome do fiador"
+                        allowClear
+                        value={draftFilters.guarantor_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                guarantor_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="CPF / CNPJ do Fiador">
+                    <Input
+                        placeholder="Documento do fiador"
+                        allowClear
+                        value={draftFilters.guarantor_document_number}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                guarantor_document_number: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Seguradora">
+                    <Input
+                        placeholder="Nome da seguradora"
+                        allowClear
+                        value={draftFilters.insurance_company}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                insurance_company: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+            </TableAdvancedFilters>
 
             <Table
                 columns={columns}

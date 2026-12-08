@@ -9,7 +9,27 @@ import {
     PROPERTY_TABLE_INITIAL_PAGE,
     PROPERTY_TABLE_PAGE_SIZE
 } from 'constants/property_constants';
+import {
+    AdvancedFilterField,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter,
+    TableAdvancedFilters
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
 import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+
+interface PropertyAdvancedFiltersState {
+    property_name: string;
+    address: string;
+    owner_name: string;
+}
+
+const INITIAL_PROPERTY_ADVANCED_FILTERS: PropertyAdvancedFiltersState = {
+    property_name: '',
+    address: '',
+    owner_name: ''
+};
 
 export const PropertyTable: React.FC = () => {
     const [properties, setProperties] = useState<IProperty[]>([]);
@@ -23,11 +43,41 @@ export const PropertyTable: React.FC = () => {
 
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<PropertyAdvancedFiltersState>(
+            INITIAL_PROPERTY_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<PropertyAdvancedFiltersState>(
+            INITIAL_PROPERTY_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: PROPERTY_TABLE_INITIAL_PAGE,
         pageSize: PROPERTY_TABLE_PAGE_SIZE
     });
+
+    const activeAdvancedCount = countActiveFilters({
+        ...appliedFilters
+    });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({
+            ...prev,
+            current: PROPERTY_TABLE_INITIAL_PAGE
+        }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_PROPERTY_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_PROPERTY_ADVANCED_FILTERS);
+        setTableParams((prev) => ({
+            ...prev,
+            current: PROPERTY_TABLE_INITIAL_PAGE
+        }));
+    };
 
     const fetchProperties = useCallback(async () => {
         setLoading(true);
@@ -36,7 +86,12 @@ export const PropertyTable: React.FC = () => {
             const response = await PropertyService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                address: normalizeStringFilter(appliedFilters.address),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
                 only_active_contracts: onlyActiveContracts
             });
             setProperties(response.data);
@@ -46,12 +101,12 @@ export const PropertyTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchProperties();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchProperties]);
 
@@ -125,7 +180,7 @@ export const PropertyTable: React.FC = () => {
             <Toolbar>
                 <FiltersArea>
                     <Input.Search
-                        placeholder="Buscar por imóvel ou proprietário..."
+                        placeholder="Buscar por imóvel, endereço ou proprietário..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
@@ -151,6 +206,11 @@ export const PropertyTable: React.FC = () => {
                             Apenas em Contratos Ativos
                         </span>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -170,6 +230,52 @@ export const PropertyTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TableAdvancedFilters
+                isOpen={isAdvancedOpen}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            >
+                <AdvancedFilterField label="Nome do Imóvel">
+                    <Input
+                        placeholder="Identificação do imóvel"
+                        allowClear
+                        value={draftFilters.property_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Endereço">
+                    <Input
+                        placeholder="Rua, número ou bairro"
+                        allowClear
+                        value={draftFilters.address}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                address: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Proprietário">
+                    <Input
+                        placeholder="Nome do proprietário"
+                        allowClear
+                        value={draftFilters.owner_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                owner_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+            </TableAdvancedFilters>
 
             <Table
                 columns={columns}

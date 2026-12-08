@@ -8,6 +8,10 @@ export interface GetOwnersParams {
     skip?: number;
     limit?: number;
     search_term?: string;
+    name?: string;
+    document_number?: string;
+    property_name?: string;
+    property_address?: string;
 }
 
 export const OwnerService = {

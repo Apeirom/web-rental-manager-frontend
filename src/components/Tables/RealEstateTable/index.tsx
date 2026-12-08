@@ -13,7 +13,29 @@ import { IRealEstate } from 'interfaces/real_estate';
 import { RealEstateService } from 'services/real_estate_service';
 import { RealEstateModal } from 'components/Modals/RealEstateModal';
 import { fromApiPercentage } from 'utils/formatters';
+import {
+    AdvancedFilterField,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter,
+    TableAdvancedFilters
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
 import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+
+interface RealEstateAdvancedFiltersState {
+    name: string;
+    cnpj: string;
+    address: string;
+    phone: string;
+}
+
+const INITIAL_REAL_ESTATE_ADVANCED_FILTERS: RealEstateAdvancedFiltersState = {
+    name: '',
+    cnpj: '',
+    address: '',
+    phone: ''
+};
 
 export const RealEstateTable: React.FC = () => {
     const [realEstates, setRealEstates] = useState<IRealEstate[]>([]);
@@ -26,11 +48,35 @@ export const RealEstateTable: React.FC = () => {
 
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<RealEstateAdvancedFiltersState>(
+            INITIAL_REAL_ESTATE_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<RealEstateAdvancedFiltersState>(
+            INITIAL_REAL_ESTATE_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({
+        ...appliedFilters
+    });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_REAL_ESTATE_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_REAL_ESTATE_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchRealEstates = useCallback(async () => {
         setLoading(true);
@@ -39,7 +85,11 @@ export const RealEstateTable: React.FC = () => {
             const response = await RealEstateService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
+                name: normalizeStringFilter(appliedFilters.name),
+                cnpj: normalizeStringFilter(appliedFilters.cnpj),
+                address: normalizeStringFilter(appliedFilters.address),
+                phone: normalizeStringFilter(appliedFilters.phone),
                 only_active_contracts: onlyActiveContracts
             });
             setRealEstates(response.data);
@@ -49,12 +99,12 @@ export const RealEstateTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchRealEstates();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchRealEstates]);
 
@@ -135,6 +185,11 @@ export const RealEstateTable: React.FC = () => {
                             Apenas em Contratos Ativos
                         </span>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
                 <Space>
                     <Button
@@ -153,6 +208,66 @@ export const RealEstateTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TableAdvancedFilters
+                isOpen={isAdvancedOpen}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            >
+                <AdvancedFilterField label="Nome">
+                    <Input
+                        placeholder="Nome da imobiliária"
+                        allowClear
+                        value={draftFilters.name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="CNPJ">
+                    <Input
+                        placeholder="CNPJ da imobiliária"
+                        allowClear
+                        value={draftFilters.cnpj}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                cnpj: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Endereço">
+                    <Input
+                        placeholder="Rua, número ou bairro"
+                        allowClear
+                        value={draftFilters.address}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                address: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Telefone">
+                    <Input
+                        placeholder="DDD e número"
+                        allowClear
+                        value={draftFilters.phone}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                phone: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+            </TableAdvancedFilters>
+
             <Table
                 columns={columns}
                 dataSource={realEstates}

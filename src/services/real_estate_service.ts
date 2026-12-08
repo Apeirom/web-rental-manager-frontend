@@ -10,6 +10,8 @@ export interface GetRealEstatesParams {
     search_term?: string;
     name?: string;
     cnpj?: string;
+    address?: string;
+    phone?: string;
     only_active_contracts?: boolean;
 }
 
