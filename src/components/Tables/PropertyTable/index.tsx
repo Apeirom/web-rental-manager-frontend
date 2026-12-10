@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Button, Switch, Input, Space, Tooltip, Tag } from 'antd';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Switch, Table } from 'antd';
 import type { TablePaginationConfig } from 'antd';
-import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IProperty } from 'interfaces/property';
 import { PropertyService } from 'services/property_service';
 import { PropertyModal } from 'components/Modals/PropertyModal';
@@ -10,26 +10,24 @@ import {
     PROPERTY_TABLE_PAGE_SIZE
 } from 'constants/property_constants';
 import {
-    AdvancedFilterField,
     AdvancedFiltersToggleButton,
     countActiveFilters,
-    normalizeStringFilter,
-    TableAdvancedFilters
+    normalizeStringFilter
 } from 'components/common/TableAdvancedFilters';
 import { FILTER_DEBOUNCE_MS } from 'constants/filters';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
-
-interface PropertyAdvancedFiltersState {
-    property_name: string;
-    address: string;
-    owner_name: string;
-}
-
-const INITIAL_PROPERTY_ADVANCED_FILTERS: PropertyAdvancedFiltersState = {
-    property_name: '',
-    address: '',
-    owner_name: ''
-};
+import {
+    FiltersArea,
+    SearchInput,
+    SwitchLabel,
+    TableContainer,
+    Toolbar
+} from '../sharedStyles';
+import { getPropertyColumns } from './columns';
+import {
+    INITIAL_PROPERTY_ADVANCED_FILTERS,
+    PropertyAdvancedFiltersState,
+    PropertyTableFilters
+} from './filters';
 
 export const PropertyTable: React.FC = () => {
     const [properties, setProperties] = useState<IProperty[]>([]);
@@ -58,9 +56,7 @@ export const PropertyTable: React.FC = () => {
         pageSize: PROPERTY_TABLE_PAGE_SIZE
     });
 
-    const activeAdvancedCount = countActiveFilters({
-        ...appliedFilters
-    });
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
 
     const handleApplyAdvancedFilters = () => {
         setAppliedFilters({ ...draftFilters });
@@ -127,59 +123,13 @@ export const PropertyTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = [
-        {
-            title: 'Identificação',
-            dataIndex: 'property_name',
-            key: 'property_name',
-            sorter: (a: IProperty, b: IProperty) =>
-                a.property_name.localeCompare(b.property_name)
-        },
-        {
-            title: 'Proprietários',
-            key: 'equity_participations',
-            render: (_: unknown, record: IProperty) => {
-                if (!record.equity_participations.length) {
-                    return (
-                        <Tag color="warning">Sem participação cadastrada</Tag>
-                    );
-                }
-                return record.equity_participations
-                    .map(
-                        ({ owner, participation_percentage }) =>
-                            `${owner.name} (${participation_percentage}%)`
-                    )
-                    .join(', ');
-            }
-        },
-        { title: 'Endereço', dataIndex: 'address', key: 'address' },
-        {
-            title: 'Quartos',
-            dataIndex: 'room_count',
-            key: 'room_count',
-            align: 'center' as const
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: IProperty) => (
-                <Tooltip title="Editar Imóvel">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined style={{ color: '#0e90e2' }} />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getPropertyColumns({ onEdit: handleEdit });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
+                    <SearchInput
                         placeholder="Buscar por imóvel, endereço ou proprietário..."
                         allowClear
                         onChange={(e) => {
@@ -189,7 +139,6 @@ export const PropertyTable: React.FC = () => {
                                 current: PROPERTY_TABLE_INITIAL_PAGE
                             }));
                         }}
-                        style={{ width: 280 }}
                     />
                     <Space>
                         <Switch
@@ -202,9 +151,7 @@ export const PropertyTable: React.FC = () => {
                                 }));
                             }}
                         />
-                        <span style={{ fontSize: '14px', color: '#495057' }}>
-                            Apenas em Contratos Ativos
-                        </span>
+                        <SwitchLabel>Apenas em Contratos Ativos</SwitchLabel>
                     </Space>
                     <AdvancedFiltersToggleButton
                         isOpen={isAdvancedOpen}
@@ -231,51 +178,13 @@ export const PropertyTable: React.FC = () => {
                 </Space>
             </Toolbar>
 
-            <TableAdvancedFilters
+            <PropertyTableFilters
                 isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
                 onApply={handleApplyAdvancedFilters}
                 onClear={handleClearAdvancedFilters}
-            >
-                <AdvancedFilterField label="Nome do Imóvel">
-                    <Input
-                        placeholder="Identificação do imóvel"
-                        allowClear
-                        value={draftFilters.property_name}
-                        onChange={(e) =>
-                            setDraftFilters((prev) => ({
-                                ...prev,
-                                property_name: e.target.value
-                            }))
-                        }
-                    />
-                </AdvancedFilterField>
-                <AdvancedFilterField label="Endereço">
-                    <Input
-                        placeholder="Rua, número ou bairro"
-                        allowClear
-                        value={draftFilters.address}
-                        onChange={(e) =>
-                            setDraftFilters((prev) => ({
-                                ...prev,
-                                address: e.target.value
-                            }))
-                        }
-                    />
-                </AdvancedFilterField>
-                <AdvancedFilterField label="Proprietário">
-                    <Input
-                        placeholder="Nome do proprietário"
-                        allowClear
-                        value={draftFilters.owner_name}
-                        onChange={(e) =>
-                            setDraftFilters((prev) => ({
-                                ...prev,
-                                owner_name: e.target.value
-                            }))
-                        }
-                    />
-                </AdvancedFilterField>
-            </TableAdvancedFilters>
+            />
 
             <Table
                 columns={columns}
