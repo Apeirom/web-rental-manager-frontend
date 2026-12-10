@@ -37,6 +37,12 @@ export const ExtractBatchService = {
         return data;
     },
 
+    getByKey: async (batchKey: string): Promise<IExtractBatch> => {
+        const { data } = await api.get<IExtractBatch>(`${ROUTE}/${batchKey}`);
+        assertExtractBatch(data);
+        return data;
+    },
+
     create: async (payload: IExtractBatchPayload): Promise<IExtractBatch> => {
         const { data } = await api.post<IExtractBatch>(ROUTE, payload);
         assertExtractBatch(data);
