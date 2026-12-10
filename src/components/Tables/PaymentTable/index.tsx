@@ -2,9 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Space, Table } from 'antd';
 import type { TablePaginationConfig } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { IExtractBatch } from 'interfaces/extract_batch';
 import { IPayment } from 'interfaces/payment';
+import { ExtractBatchService } from 'services/extract_service';
 import { PaymentService } from 'services/payment_service';
+import { ExtractBatchDetailsModal } from 'components/Modals/ExtractBatchDetailsModal';
 import { PaymentModal } from 'components/Modals/PaymentModal';
+import { notifyApiError } from 'utils/error_handler';
 import {
     AdvancedFiltersToggleButton,
     countActiveFilters,
@@ -26,6 +30,12 @@ export const PaymentTable: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(false);
     const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
     const [editingPayment, setEditingPayment] = useState<IPayment | null>(null);
+    const [viewingBatch, setViewingBatch] = useState<IExtractBatch | null>(
+        null
+    );
+    const [loadingExtractPaymentKey, setLoadingExtractPaymentKey] = useState<
+        string | null
+    >(null);
 
     const [dateRange, setDateRange] = useState<[string, string] | null>(null);
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -120,7 +130,31 @@ export const PaymentTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = getPaymentColumns({ onEdit: handleEdit });
+    const handleViewExtract = async (record: IPayment) => {
+        if (!record.extract_batch_key) {
+            return;
+        }
+        setLoadingExtractPaymentKey(record.key);
+        try {
+            const batch = await ExtractBatchService.getByKey(
+                record.extract_batch_key
+            );
+            setViewingBatch(batch);
+        } catch (error) {
+            await notifyApiError(
+                error,
+                'Erro ao carregar o extrato vinculado.'
+            );
+        } finally {
+            setLoadingExtractPaymentKey(null);
+        }
+    };
+
+    const columns = getPaymentColumns({
+        onViewExtract: handleViewExtract,
+        loadingExtractPaymentKey,
+        onEdit: handleEdit
+    });
 
     return (
         <TableContainer>
@@ -211,6 +245,11 @@ export const PaymentTable: React.FC = () => {
                     total,
                     showSizeChanger: false
                 }}
+            />
+            <ExtractBatchDetailsModal
+                isOpen={Boolean(viewingBatch)}
+                batch={viewingBatch}
+                onClose={() => setViewingBatch(null)}
             />
             <PaymentModal
                 isOpen={isModalOpen}

@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 import { InputNumber, DatePicker, Select } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined } from '@ant-design/icons';
 
 const { RangePicker } = DatePicker;
 
@@ -23,4 +23,11 @@ export const ExtractKeyText = styled.span`
 
 export const StyledEditIcon = styled(EditOutlined)`
     color: ${({ theme }) => theme.colors?.blue9 || '#0e90e2'};
+`;
+
+export const StyledViewExtractIcon = styled(EyeOutlined)<{
+    $disabled?: boolean;
+}>`
+    color: ${({ theme, $disabled }) =>
+        $disabled ? theme.colors.slate5 : theme.colors.slate8};
 `;
