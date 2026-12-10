@@ -14,6 +14,9 @@ export interface GetGuaranteesParams {
     search_term?: string;
     guarantee_type?: GuaranteeTypeEnum | string;
     guarantee_types?: string[];
+    guarantor_name?: string;
+    guarantor_document_number?: string;
+    insurance_company?: string;
 }
 
 export const GuaranteeService = {

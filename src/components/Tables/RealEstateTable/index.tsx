@@ -1,19 +1,29 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-    Table,
-    Button,
-    Switch,
-    Input,
-    Space,
-    Tooltip,
-    TablePaginationConfig
-} from 'antd';
-import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Switch, Table } from 'antd';
+import type { TablePaginationConfig } from 'antd';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IRealEstate } from 'interfaces/real_estate';
 import { RealEstateService } from 'services/real_estate_service';
 import { RealEstateModal } from 'components/Modals/RealEstateModal';
-import { fromApiPercentage } from 'utils/formatters';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+import {
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import {
+    FiltersArea,
+    SearchInput,
+    SwitchLabel,
+    TableContainer,
+    Toolbar
+} from '../sharedStyles';
+import { getRealEstateColumns } from './columns';
+import {
+    INITIAL_REAL_ESTATE_ADVANCED_FILTERS,
+    RealEstateAdvancedFiltersState,
+    RealEstateTableFilters
+} from './filters';
 
 export const RealEstateTable: React.FC = () => {
     const [realEstates, setRealEstates] = useState<IRealEstate[]>([]);
@@ -26,11 +36,33 @@ export const RealEstateTable: React.FC = () => {
 
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<RealEstateAdvancedFiltersState>(
+            INITIAL_REAL_ESTATE_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<RealEstateAdvancedFiltersState>(
+            INITIAL_REAL_ESTATE_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_REAL_ESTATE_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_REAL_ESTATE_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchRealEstates = useCallback(async () => {
         setLoading(true);
@@ -39,7 +71,11 @@ export const RealEstateTable: React.FC = () => {
             const response = await RealEstateService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
+                name: normalizeStringFilter(appliedFilters.name),
+                cnpj: normalizeStringFilter(appliedFilters.cnpj),
+                address: normalizeStringFilter(appliedFilters.address),
+                phone: normalizeStringFilter(appliedFilters.phone),
                 only_active_contracts: onlyActiveContracts
             });
             setRealEstates(response.data);
@@ -49,12 +85,12 @@ export const RealEstateTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchRealEstates();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchRealEstates]);
 
@@ -75,50 +111,19 @@ export const RealEstateTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = [
-        {
-            title: 'Nome',
-            dataIndex: 'name',
-            key: 'name',
-            sorter: (a: IRealEstate, b: IRealEstate) =>
-                a.name.localeCompare(b.name)
-        },
-        { title: 'CNPJ', dataIndex: 'cnpj', key: 'cnpj' },
-        {
-            title: 'Taxa adm(%)',
-            dataIndex: 'commission',
-            key: 'commission',
-            render: (val: number) => `${fromApiPercentage(val)}%`
-        },
-        { title: 'Telefone', dataIndex: 'phone', key: 'phone' },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: IRealEstate) => (
-                <Tooltip title="Editar">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined style={{ color: '#0e90e2' }} />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getRealEstateColumns({ onEdit: handleEdit });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
+                    <SearchInput
                         placeholder="Buscar por nome ou CNPJ..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
                             setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
-                        style={{ width: 280 }}
                     />
                     <Space>
                         <Switch
@@ -131,10 +136,13 @@ export const RealEstateTable: React.FC = () => {
                                 }));
                             }}
                         />
-                        <span style={{ fontSize: '14px', color: '#495057' }}>
-                            Apenas em Contratos Ativos
-                        </span>
+                        <SwitchLabel>Apenas em Contratos Ativos</SwitchLabel>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
                 <Space>
                     <Button
@@ -153,6 +161,15 @@ export const RealEstateTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <RealEstateTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
+
             <Table
                 columns={columns}
                 dataSource={realEstates}

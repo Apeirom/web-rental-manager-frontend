@@ -13,6 +13,14 @@ export interface GetExtractBatchesParams {
     search_term?: string;
     only_active_contracts?: boolean;
     is_reconciled?: boolean;
+    tenant_name?: string;
+    owner_name?: string;
+    real_estate_name?: string;
+    property_name?: string;
+    property_address?: string;
+    room_name?: string;
+    month_ref?: number;
+    year_ref?: number;
 }
 
 export const ExtractBatchService = {

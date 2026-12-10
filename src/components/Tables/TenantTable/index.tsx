@@ -1,18 +1,29 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-    Table,
-    Button,
-    Switch,
-    Input,
-    Space,
-    Tooltip,
-    TablePaginationConfig
-} from 'antd';
-import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Switch, Table } from 'antd';
+import type { TablePaginationConfig } from 'antd';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ITenant } from 'interfaces/tenant';
 import { TenantService } from 'services/tenant_service';
 import { TenantModal } from 'components/Modals/TenantModal';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+import {
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import {
+    FiltersArea,
+    SearchInput,
+    SwitchLabel,
+    TableContainer,
+    Toolbar
+} from '../sharedStyles';
+import { getTenantColumns } from './columns';
+import {
+    INITIAL_TENANT_ADVANCED_FILTERS,
+    TenantAdvancedFiltersState,
+    TenantTableFilters
+} from './filters';
 
 export const TenantTable: React.FC = () => {
     const [tenants, setTenants] = useState<ITenant[]>([]);
@@ -24,11 +35,29 @@ export const TenantTable: React.FC = () => {
 
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<TenantAdvancedFiltersState>(INITIAL_TENANT_ADVANCED_FILTERS);
+    const [appliedFilters, setAppliedFilters] =
+        useState<TenantAdvancedFiltersState>(INITIAL_TENANT_ADVANCED_FILTERS);
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_TENANT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_TENANT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchTenants = useCallback(async () => {
         setLoading(true);
@@ -37,7 +66,17 @@ export const TenantTable: React.FC = () => {
             const response = await TenantService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
+                name: normalizeStringFilter(appliedFilters.name),
+                document_number: normalizeStringFilter(
+                    appliedFilters.document_number
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                ),
                 only_active_contracts: onlyActiveContracts
             });
             setTenants(response.data);
@@ -47,12 +86,12 @@ export const TenantTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchTenants();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchTenants]);
 
@@ -73,46 +112,19 @@ export const TenantTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = [
-        {
-            title: 'Nome',
-            dataIndex: 'name',
-            key: 'name',
-            sorter: (a: ITenant, b: ITenant) => a.name.localeCompare(b.name)
-        },
-        {
-            title: 'Documento (CPF/CNPJ)',
-            dataIndex: 'document_number',
-            key: 'document_number'
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: ITenant) => (
-                <Tooltip title="Editar Inquilino">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined style={{ color: '#0e90e2' }} />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getTenantColumns({ onEdit: handleEdit });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
+                    <SearchInput
                         placeholder="Buscar por nome ou documento..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
                             setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
-                        style={{ width: 280 }}
                     />
                     <Space>
                         <Switch
@@ -125,10 +137,13 @@ export const TenantTable: React.FC = () => {
                                 }));
                             }}
                         />
-                        <span style={{ fontSize: '14px', color: '#495057' }}>
-                            Apenas em Contratos Ativos
-                        </span>
+                        <SwitchLabel>Apenas em Contratos Ativos</SwitchLabel>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -148,6 +163,14 @@ export const TenantTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TenantTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
 
             <Table
                 columns={columns}

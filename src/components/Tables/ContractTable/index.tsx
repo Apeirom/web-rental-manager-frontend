@@ -1,19 +1,30 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-    Table,
-    Button,
-    Switch,
-    Input,
-    Tag,
-    Space,
-    Tooltip,
-    TablePaginationConfig
-} from 'antd';
-import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Switch, Table } from 'antd';
+import type { TablePaginationConfig } from 'antd';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IContract } from 'interfaces/contract';
 import { ContractService } from 'services/contract_service';
 import { ContractModal } from 'components/Modals/ContractModal';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+import { ContractDetailsModal } from 'components/Modals/ContractDetailsModal';
+import {
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import {
+    FiltersArea,
+    SearchInput,
+    SwitchLabel,
+    TableContainer,
+    Toolbar
+} from '../sharedStyles';
+import { getContractColumns } from './columns';
+import {
+    ContractAdvancedFiltersState,
+    ContractTableFilters,
+    INITIAL_CONTRACT_ADVANCED_FILTERS
+} from './filters';
 
 export const ContractTable: React.FC = () => {
     const [contracts, setContracts] = useState<IContract[]>([]);
@@ -23,13 +34,38 @@ export const ContractTable: React.FC = () => {
     const [editingContract, setEditingContract] = useState<IContract | null>(
         null
     );
+    const [viewingContract, setViewingContract] = useState<IContract | null>(
+        null
+    );
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(true);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<ContractAdvancedFiltersState>(
+            INITIAL_CONTRACT_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<ContractAdvancedFiltersState>(
+            INITIAL_CONTRACT_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_CONTRACT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_CONTRACT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchContracts = useCallback(async () => {
         setLoading(true);
@@ -39,7 +75,20 @@ export const ContractTable: React.FC = () => {
                 skip,
                 limit: tableParams.pageSize,
                 status: onlyActiveContracts ? 'active' : undefined,
-                search_term: searchText || undefined
+                search_term: normalizeStringFilter(searchText),
+                tenant_name: normalizeStringFilter(appliedFilters.tenant_name),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
+                real_estate_name: normalizeStringFilter(
+                    appliedFilters.real_estate_name
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                ),
+                room_name: normalizeStringFilter(appliedFilters.room_name),
+                guarantee_type: appliedFilters.guarantee_type
             });
             setContracts(response.data);
             setTotal(response.total);
@@ -48,12 +97,12 @@ export const ContractTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchContracts();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchContracts]);
 
@@ -74,74 +123,23 @@ export const ContractTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = [
-        {
-            title: 'Inquilino',
-            dataIndex: ['tenant', 'name'],
-            key: 'tenant',
-            sorter: (a: IContract, b: IContract) =>
-                a.tenant.name.localeCompare(b.tenant.name)
-        },
-        {
-            title: 'Imóvel',
-            key: 'property',
-            render: (_: unknown, record: IContract) => (
-                <span>
-                    {record.property.property_name}
-                    {record.room_name ? ` (${record.room_name})` : ''}
-                </span>
-            )
-        },
-        {
-            title: 'Aluguel (R$)',
-            dataIndex: 'rent_amount',
-            key: 'rent_amount',
-            render: (value: number) =>
-                new Intl.NumberFormat('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL'
-                }).format(value)
-        },
-        {
-            title: 'Status',
-            dataIndex: 'status',
-            key: 'status',
-            render: (status: string) => (
-                <Tag color={status === 'active' ? 'green' : 'red'}>
-                    {status === 'active' ? 'Ativo' : 'Inativo'}
-                </Tag>
-            )
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: IContract) => (
-                <Tooltip title="Editar Contrato">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined style={{ color: '#0e90e2' }} />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getContractColumns({
+        onView: setViewingContract,
+        onEdit: handleEdit
+    });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
-                        placeholder="Buscar por inquilino ou imóvel..."
+                    <SearchInput
+                        placeholder="Buscar por inquilino, imóvel, endereço ou imobiliária..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
                             setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
-                        style={{ width: 280 }}
                     />
-
                     <Space>
                         <Switch
                             checked={onlyActiveContracts}
@@ -153,10 +151,13 @@ export const ContractTable: React.FC = () => {
                                 }));
                             }}
                         />
-                        <span style={{ fontSize: '14px', color: '#495057' }}>
-                            Apenas Contratos Ativos
-                        </span>
+                        <SwitchLabel>Apenas Contratos Ativos</SwitchLabel>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -177,6 +178,14 @@ export const ContractTable: React.FC = () => {
                 </Space>
             </Toolbar>
 
+            <ContractTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
+
             <Table
                 columns={columns}
                 dataSource={contracts}
@@ -189,6 +198,13 @@ export const ContractTable: React.FC = () => {
                     total,
                     showSizeChanger: false
                 }}
+            />
+
+            <ContractDetailsModal
+                isOpen={Boolean(viewingContract)}
+                contract={viewingContract}
+                onClose={() => setViewingContract(null)}
+                onEdit={handleEdit}
             />
 
             <ContractModal

@@ -1,23 +1,24 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Button, Space, Tooltip, Tag } from 'antd';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Table } from 'antd';
 import type { TablePaginationConfig } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import {
-    PlusOutlined,
-    ReloadOutlined,
-    CheckCircleOutlined,
-    ClockCircleOutlined
-} from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IPayment } from 'interfaces/payment';
 import { PaymentService } from 'services/payment_service';
 import { PaymentModal } from 'components/Modals/PaymentModal';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
 import {
-    FilterInputNumber,
-    FilterRangePicker,
-    FilterSelect,
-    StyledEditIcon
-} from './styles';
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import { FiltersArea, TableContainer, Toolbar } from '../sharedStyles';
+import { getPaymentColumns } from './columns';
+import {
+    INITIAL_PAYMENT_ADVANCED_FILTERS,
+    PaymentAdvancedFiltersState,
+    PaymentTableFilters
+} from './filters';
+import { FilterRangePicker, FilterSelect } from './styles';
 
 export const PaymentTable: React.FC = () => {
     const [payments, setPayments] = useState<IPayment[]>([]);
@@ -26,14 +27,31 @@ export const PaymentTable: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
     const [editingPayment, setEditingPayment] = useState<IPayment | null>(null);
 
-    const [amountFilter, setAmountFilter] = useState<number | null>(null);
     const [dateRange, setDateRange] = useState<[string, string] | null>(null);
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(false);
+    const [draftFilters, setDraftFilters] =
+        useState<PaymentAdvancedFiltersState>(INITIAL_PAYMENT_ADVANCED_FILTERS);
+    const [appliedFilters, setAppliedFilters] =
+        useState<PaymentAdvancedFiltersState>(INITIAL_PAYMENT_ADVANCED_FILTERS);
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_PAYMENT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_PAYMENT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchPayments = useCallback(async () => {
         setLoading(true);
@@ -52,10 +70,22 @@ export const PaymentTable: React.FC = () => {
             const response = await PaymentService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                amount: amountFilter || undefined,
+                min_amount: appliedFilters.min_amount,
+                max_amount: appliedFilters.max_amount,
                 start_date: startDate,
                 end_date: endDate,
-                is_linked: isLinkedParam
+                is_linked: isLinkedParam,
+                tenant_name: normalizeStringFilter(appliedFilters.tenant_name),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
+                real_estate_name: normalizeStringFilter(
+                    appliedFilters.real_estate_name
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                )
             });
             setPayments(response.data);
             setTotal(response.total);
@@ -64,12 +94,12 @@ export const PaymentTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [tableParams, dateRange, statusFilter, amountFilter]);
+    }, [tableParams, dateRange, statusFilter, appliedFilters]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchPayments();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchPayments]);
 
@@ -90,77 +120,13 @@ export const PaymentTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns: ColumnsType<IPayment> = [
-        {
-            title: 'Data do Pagamento',
-            dataIndex: 'payment_date',
-            key: 'payment_date',
-            render: (date: string) =>
-                new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR')
-        },
-        {
-            title: 'Valor Recebido',
-            dataIndex: 'amount',
-            key: 'amount',
-            render: (val: number) =>
-                new Intl.NumberFormat('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL'
-                }).format(val)
-        },
-        {
-            title: 'Status',
-            dataIndex: 'status',
-            key: 'status',
-            render: (status: string) => (
-                <Tag
-                    color={status === 'linked' ? 'success' : 'warning'}
-                    icon={
-                        status === 'linked' ? (
-                            <CheckCircleOutlined />
-                        ) : (
-                            <ClockCircleOutlined />
-                        )
-                    }
-                >
-                    {status === 'linked' ? 'Conciliado' : 'Pendente'}
-                </Tag>
-            )
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right',
-            render: (_, record: IPayment) => (
-                <Tooltip title="Editar Pagamento">
-                    <Button
-                        type="text"
-                        icon={<StyledEditIcon />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getPaymentColumns({ onEdit: handleEdit });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
                     <Space size="middle" wrap>
-                        <FilterInputNumber
-                            placeholder="Buscar por Valor (R$)"
-                            onChange={(val) => {
-                                setAmountFilter(
-                                    val !== null ? Number(val) : null
-                                );
-                                setTableParams((prev) => ({
-                                    ...prev,
-                                    current: 1
-                                }));
-                            }}
-                            decimalSeparator=","
-                        />
                         <FilterRangePicker
                             placeholder={['Data Inicial', 'Data Final']}
                             format="YYYY-MM-DD"
@@ -187,7 +153,9 @@ export const PaymentTable: React.FC = () => {
                             placeholder="Filtrar por Status"
                             allowClear
                             onChange={(val) => {
-                                setStatusFilter(val as string | null);
+                                setStatusFilter(
+                                    typeof val === 'string' ? val : null
+                                );
                                 setTableParams((prev) => ({
                                     ...prev,
                                     current: 1
@@ -197,6 +165,11 @@ export const PaymentTable: React.FC = () => {
                                 { value: 'unlinked', label: 'Pendentes' },
                                 { value: 'linked', label: 'Conciliados' }
                             ]}
+                        />
+                        <AdvancedFiltersToggleButton
+                            isOpen={isAdvancedOpen}
+                            activeCount={activeAdvancedCount}
+                            onToggle={() => setIsAdvancedOpen((prev) => !prev)}
                         />
                     </Space>
                 </FiltersArea>
@@ -217,6 +190,15 @@ export const PaymentTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <PaymentTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
+
             <Table
                 columns={columns}
                 dataSource={payments}

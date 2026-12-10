@@ -10,8 +10,11 @@ export interface GetContractsParams {
     search_term?: string;
     room_name?: string;
     property_name?: string;
+    property_address?: string;
     tenant_name?: string;
+    owner_name?: string;
     real_estate_name?: string;
+    guarantee_type?: string;
     status?: string;
 }
 

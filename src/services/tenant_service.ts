@@ -10,6 +10,8 @@ export interface GetTenantsParams {
     search_term?: string;
     name?: string;
     document_number?: string;
+    property_name?: string;
+    property_address?: string;
     only_active_contracts?: boolean;
 }
 

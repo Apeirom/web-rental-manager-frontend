@@ -1,61 +1,34 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-    Table,
-    Button,
-    Switch,
-    Input,
-    Space,
-    Tooltip,
-    Select,
-    Tag
-} from 'antd';
-import {
-    PlusOutlined,
-    EditOutlined,
-    ReloadOutlined,
-    FilePdfOutlined,
-    ApiOutlined,
-    CheckCircleOutlined,
-    ClockCircleOutlined,
-    FolderOpenOutlined
-} from '@ant-design/icons';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Switch, Table } from 'antd';
 import type { TablePaginationConfig } from 'antd';
-
-// Imports atualizados para a arquitetura de Batch
-import { IExtract } from 'interfaces/extract';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IExtractBatch } from 'interfaces/extract_batch';
-import { IProperty } from 'interfaces/property';
 import { ExtractBatchService } from 'services/extract_service';
 import { ExtractBatchModal } from 'components/Modals/ExtractBatchModal';
+import { ExtractBatchDetailsModal } from 'components/Modals/ExtractBatchDetailsModal';
 import { ReconciliationModal } from 'components/Modals/ReconciliationModal';
-
-// Imports de estilos
 import {
-    TableContainer,
-    Toolbar,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import { getExtractBatchColumns, renderExpandedExtracts } from './columns';
+import {
+    ExtractAdvancedFiltersState,
+    ExtractTableFilters,
+    INITIAL_EXTRACT_ADVANCED_FILTERS
+} from './filters';
+import {
     FiltersArea,
-    InfoStack,
-    MoneyText,
-    ExpandedTableWrapper
+    FilterSelectControl,
+    SearchInput,
+    SwitchLabel,
+    TableContainer,
+    Toolbar
 } from './styles';
 
-const formatBRL = (val: number) =>
-    new Intl.NumberFormat('pt-BR', {
-        style: 'currency',
-        currency: 'BRL'
-    }).format(val || 0);
-
-const getPropertyOwnerNames = (property: IProperty): string => {
-    const ownerNames = property.equity_participations.map(
-        (participation) => participation.owner.name
-    );
-    return ownerNames.length
-        ? ownerNames.join(', ')
-        : 'Sem proprietário cadastrado';
-};
-
 export const ExtractTable: React.FC = () => {
-    // ESTADOS AGORA GUARDAM "BATCHES"
     const [batches, setBatches] = useState<IExtractBatch[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(false);
@@ -64,7 +37,9 @@ export const ExtractTable: React.FC = () => {
     const [editingBatch, setEditingBatch] = useState<IExtractBatch | null>(
         null
     );
-
+    const [viewingBatch, setViewingBatch] = useState<IExtractBatch | null>(
+        null
+    );
     const [isReconcileModalOpen, setIsReconcileModalOpen] = useState(false);
     const [reconcilingBatch, setReconcilingBatch] =
         useState<IExtractBatch | null>(null);
@@ -74,11 +49,29 @@ export const ExtractTable: React.FC = () => {
     const [isReconciledFilter, setIsReconciledFilter] = useState<
         boolean | null
     >(null);
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<ExtractAdvancedFiltersState>(INITIAL_EXTRACT_ADVANCED_FILTERS);
+    const [appliedFilters, setAppliedFilters] =
+        useState<ExtractAdvancedFiltersState>(INITIAL_EXTRACT_ADVANCED_FILTERS);
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_EXTRACT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_EXTRACT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const handleCreateNew = () => {
         setEditingBatch(null);
@@ -102,10 +95,26 @@ export const ExtractTable: React.FC = () => {
             const response = await ExtractBatchService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
                 only_active_contracts: onlyActiveContracts,
                 is_reconciled:
-                    isReconciledFilter !== null ? isReconciledFilter : undefined
+                    isReconciledFilter !== null
+                        ? isReconciledFilter
+                        : undefined,
+                tenant_name: normalizeStringFilter(appliedFilters.tenant_name),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
+                real_estate_name: normalizeStringFilter(
+                    appliedFilters.real_estate_name
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                ),
+                room_name: normalizeStringFilter(appliedFilters.room_name),
+                month_ref: appliedFilters.month_ref,
+                year_ref: appliedFilters.year_ref
             });
             setBatches(response.data);
             setTotal(response.total);
@@ -114,12 +123,18 @@ export const ExtractTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, isReconciledFilter, tableParams]);
+    }, [
+        onlyActiveContracts,
+        searchText,
+        isReconciledFilter,
+        appliedFilters,
+        tableParams
+    ]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchBatches();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchBatches]);
 
@@ -130,248 +145,30 @@ export const ExtractTable: React.FC = () => {
         });
     };
 
-    // ==========================================
-    // COLUNAS DA TABELA PRINCIPAL (Lote/Batch)
-    // ==========================================
-    const columns = [
-        {
-            title: 'Lote / Contratos',
-            key: 'contracts',
-            render: (_: unknown, record: IExtractBatch) => {
-                const count = record.extracts.length;
-                if (count === 1) {
-                    const prop = record.extracts[0].contract.property;
-                    return (
-                        <InfoStack>
-                            <span className="primary-text">
-                                {getPropertyOwnerNames(prop)}
-                            </span>
-                            <span className="secondary-text">
-                                {prop.property_name}
-                            </span>
-                        </InfoStack>
-                    );
-                }
-                return (
-                    <InfoStack>
-                        <span className="primary-text">
-                            <FolderOpenOutlined style={{ marginRight: 6 }} />
-                            Lote Múltiplo ({count})
-                        </span>
-                        <span className="secondary-text">
-                            Expanda para ver os detalhes
-                        </span>
-                    </InfoStack>
-                );
-            }
-        },
-        {
-            title: 'Ref.',
-            key: 'reference',
-            render: (_: unknown, record: IExtractBatch) => {
-                if (record.extracts.length === 0) return '-';
-                // Mostra a referência do primeiro extrato (geralmente lotes são do mesmo mês)
-                const first = record.extracts[0];
-                return `${String(first.month_ref).padStart(2, '0')}/${
-                    first.year_ref
-                }`;
-            }
-        },
-        {
-            title: 'Líquido Total',
-            dataIndex: 'total_net_transfer',
-            key: 'total_net_transfer',
-            render: (val: number) => (
-                <MoneyText $variant="positive">{formatBRL(val)}</MoneyText>
-            )
-        },
-        {
-            title: 'Status',
-            key: 'status',
-            render: (_: unknown, record: IExtractBatch) => {
-                const isReconciled = record.status === 'linked';
-                return (
-                    <Tag
-                        color={isReconciled ? 'success' : 'warning'}
-                        icon={
-                            isReconciled ? (
-                                <CheckCircleOutlined />
-                            ) : (
-                                <ClockCircleOutlined />
-                            )
-                        }
-                    >
-                        {isReconciled ? 'Conciliado' : 'Pendente'}
-                    </Tag>
-                );
-            }
-        },
-        {
-            title: 'Doc',
-            dataIndex: 'file_path',
-            key: 'receipt',
-            align: 'center' as const,
-            render: (path: string) =>
-                path ? (
-                    <Tooltip title="Ver Comprovante">
-                        <a href={path} target="_blank" rel="noreferrer">
-                            <FilePdfOutlined
-                                style={{ fontSize: '18px', color: '#fa5252' }}
-                            />
-                        </a>
-                    </Tooltip>
-                ) : (
-                    '-'
-                )
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: IExtractBatch) => {
-                const isReconciled = record.status === 'linked';
-                return (
-                    <Space>
-                        <Tooltip
-                            title={
-                                isReconciled
-                                    ? 'Ver Pagamento Vinculado'
-                                    : 'Conciliar Pagamento'
-                            }
-                        >
-                            <Button
-                                type={isReconciled ? 'text' : 'primary'}
-                                ghost={isReconciled}
-                                size="large"
-                                icon={
-                                    <ApiOutlined
-                                        style={{
-                                            color: isReconciled
-                                                ? '#0e90e2'
-                                                : undefined
-                                        }}
-                                    />
-                                }
-                                onClick={() => handleReconcile(record)}
-                            />
-                        </Tooltip>
-                        <Tooltip title="Editar Lote">
-                            <Button
-                                type="text"
-                                icon={
-                                    <EditOutlined
-                                        style={{ color: '#0e90e2' }}
-                                    />
-                                }
-                                onClick={() => handleEdit(record)}
-                            />
-                        </Tooltip>
-                    </Space>
-                );
-            }
-        }
-    ];
-
-    // ==========================================
-    // COLUNAS DA SUB-TABELA (Extratos Internos)
-    // ==========================================
-    const expandedRowRender = (batch: IExtractBatch) => {
-        const subColumns = [
-            {
-                title: 'Proprietário / Imóvel',
-                key: 'property',
-                render: (_: unknown, record: IExtract) => (
-                    <InfoStack>
-                        <span className="primary-text">
-                            {getPropertyOwnerNames(record.contract.property)}
-                        </span>
-                        <span className="secondary-text">
-                            {record.contract.property.property_name} (
-                            {record.contract.room_name})
-                        </span>
-                    </InfoStack>
-                )
-            },
-            {
-                title: 'Ref.',
-                key: 'ref',
-                render: (_: unknown, record: IExtract) =>
-                    `${String(record.month_ref).padStart(2, '0')}/${
-                        record.year_ref
-                    }`
-            },
-            {
-                title: 'Aluguel Bruto',
-                key: 'rent',
-                render: (_: unknown, record: IExtract) => {
-                    const rentItem = record.items?.find(
-                        (i) => i.category === 'rent'
-                    );
-                    return (
-                        <MoneyText>
-                            {formatBRL(rentItem?.amount || 0)}
-                        </MoneyText>
-                    );
-                }
-            },
-            {
-                title: 'Taxa Adm',
-                key: 'admin',
-                // Busca o item da categoria 'administration_fee' no novo array
-                render: (_: unknown, record: IExtract) => {
-                    const adminItem = record.items?.find(
-                        (i) => i.category === 'administration_fee'
-                    );
-                    return (
-                        <MoneyText>
-                            {formatBRL(adminItem?.amount || 0)}
-                        </MoneyText>
-                    );
-                }
-            },
-            {
-                title: 'Líquido',
-                dataIndex: 'net_transfer',
-                key: 'net',
-                render: (val: number) => (
-                    <MoneyText $variant="positive">{formatBRL(val)}</MoneyText>
-                )
-            }
-        ];
-
-        return (
-            <ExpandedTableWrapper>
-                <Table
-                    columns={subColumns}
-                    dataSource={batch.extracts}
-                    rowKey="key"
-                    pagination={false}
-                    size="small"
-                />
-            </ExpandedTableWrapper>
-        );
-    };
+    const columns = getExtractBatchColumns({
+        onView: setViewingBatch,
+        onEdit: handleEdit,
+        onReconcile: handleReconcile
+    });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
-                        placeholder="Buscar por proprietário ou imóvel..."
+                    <SearchInput
+                        placeholder="Buscar por inquilino, imóvel, proprietário ou endereço..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
                             setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
-                        style={{ width: 280 }}
                     />
-                    <Select
+                    <FilterSelectControl
                         placeholder="Filtrar por Status"
                         allowClear
-                        style={{ width: 180 }}
                         onChange={(val) => {
                             setIsReconciledFilter(
-                                val !== undefined ? val : null
+                                typeof val === 'boolean' ? val : null
                             );
                             setTableParams((prev) => ({ ...prev, current: 1 }));
                         }}
@@ -391,10 +188,13 @@ export const ExtractTable: React.FC = () => {
                                 }));
                             }}
                         />
-                        <span style={{ fontSize: '14px', color: '#495057' }}>
-                            Apenas Contratos Ativos
-                        </span>
+                        <SwitchLabel>Apenas Contratos Ativos</SwitchLabel>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -415,20 +215,35 @@ export const ExtractTable: React.FC = () => {
                 </Space>
             </Toolbar>
 
+            <ExtractTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
+
             <Table
                 columns={columns}
                 dataSource={batches}
                 rowKey="key"
                 loading={loading}
                 onChange={handleTableChange}
-                // Habilita a sub-tabela expansível
-                expandable={{ expandedRowRender }}
+                expandable={{ expandedRowRender: renderExpandedExtracts }}
                 pagination={{
                     current: tableParams.current,
                     pageSize: tableParams.pageSize,
                     total,
                     showSizeChanger: false
                 }}
+            />
+
+            <ExtractBatchDetailsModal
+                isOpen={Boolean(viewingBatch)}
+                batch={viewingBatch}
+                onClose={() => setViewingBatch(null)}
+                onEdit={handleEdit}
+                onReconcile={handleReconcile}
             />
 
             <ExtractBatchModal

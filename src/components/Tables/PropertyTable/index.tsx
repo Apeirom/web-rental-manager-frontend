@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Button, Switch, Input, Space, Tooltip, Tag } from 'antd';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Switch, Table } from 'antd';
 import type { TablePaginationConfig } from 'antd';
-import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IProperty } from 'interfaces/property';
 import { PropertyService } from 'services/property_service';
 import { PropertyModal } from 'components/Modals/PropertyModal';
@@ -9,7 +9,25 @@ import {
     PROPERTY_TABLE_INITIAL_PAGE,
     PROPERTY_TABLE_PAGE_SIZE
 } from 'constants/property_constants';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+import {
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import {
+    FiltersArea,
+    SearchInput,
+    SwitchLabel,
+    TableContainer,
+    Toolbar
+} from '../sharedStyles';
+import { getPropertyColumns } from './columns';
+import {
+    INITIAL_PROPERTY_ADVANCED_FILTERS,
+    PropertyAdvancedFiltersState,
+    PropertyTableFilters
+} from './filters';
 
 export const PropertyTable: React.FC = () => {
     const [properties, setProperties] = useState<IProperty[]>([]);
@@ -23,11 +41,39 @@ export const PropertyTable: React.FC = () => {
 
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<PropertyAdvancedFiltersState>(
+            INITIAL_PROPERTY_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<PropertyAdvancedFiltersState>(
+            INITIAL_PROPERTY_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: PROPERTY_TABLE_INITIAL_PAGE,
         pageSize: PROPERTY_TABLE_PAGE_SIZE
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({
+            ...prev,
+            current: PROPERTY_TABLE_INITIAL_PAGE
+        }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_PROPERTY_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_PROPERTY_ADVANCED_FILTERS);
+        setTableParams((prev) => ({
+            ...prev,
+            current: PROPERTY_TABLE_INITIAL_PAGE
+        }));
+    };
 
     const fetchProperties = useCallback(async () => {
         setLoading(true);
@@ -36,7 +82,12 @@ export const PropertyTable: React.FC = () => {
             const response = await PropertyService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined,
+                search_term: normalizeStringFilter(searchText),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                address: normalizeStringFilter(appliedFilters.address),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
                 only_active_contracts: onlyActiveContracts
             });
             setProperties(response.data);
@@ -46,12 +97,12 @@ export const PropertyTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchProperties();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchProperties]);
 
@@ -72,60 +123,14 @@ export const PropertyTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = [
-        {
-            title: 'Identificação',
-            dataIndex: 'property_name',
-            key: 'property_name',
-            sorter: (a: IProperty, b: IProperty) =>
-                a.property_name.localeCompare(b.property_name)
-        },
-        {
-            title: 'Proprietários',
-            key: 'equity_participations',
-            render: (_: unknown, record: IProperty) => {
-                if (!record.equity_participations.length) {
-                    return (
-                        <Tag color="warning">Sem participação cadastrada</Tag>
-                    );
-                }
-                return record.equity_participations
-                    .map(
-                        ({ owner, participation_percentage }) =>
-                            `${owner.name} (${participation_percentage}%)`
-                    )
-                    .join(', ');
-            }
-        },
-        { title: 'Endereço', dataIndex: 'address', key: 'address' },
-        {
-            title: 'Quartos',
-            dataIndex: 'room_count',
-            key: 'room_count',
-            align: 'center' as const
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: IProperty) => (
-                <Tooltip title="Editar Imóvel">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined style={{ color: '#0e90e2' }} />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getPropertyColumns({ onEdit: handleEdit });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
-                        placeholder="Buscar por imóvel ou proprietário..."
+                    <SearchInput
+                        placeholder="Buscar por imóvel, endereço ou proprietário..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
@@ -134,7 +139,6 @@ export const PropertyTable: React.FC = () => {
                                 current: PROPERTY_TABLE_INITIAL_PAGE
                             }));
                         }}
-                        style={{ width: 280 }}
                     />
                     <Space>
                         <Switch
@@ -147,10 +151,13 @@ export const PropertyTable: React.FC = () => {
                                 }));
                             }}
                         />
-                        <span style={{ fontSize: '14px', color: '#495057' }}>
-                            Apenas em Contratos Ativos
-                        </span>
+                        <SwitchLabel>Apenas em Contratos Ativos</SwitchLabel>
                     </Space>
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -170,6 +177,14 @@ export const PropertyTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <PropertyTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
 
             <Table
                 columns={columns}

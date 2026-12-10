@@ -1,10 +1,28 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Button, Input, Space, Tooltip } from 'antd';
-import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Space, Table } from 'antd';
+import type { TablePaginationConfig } from 'antd';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IOwner } from 'interfaces/owner';
 import { OwnerService } from 'services/owner_service';
 import { OwnerModal } from 'components/Modals/OwnerModal';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+import {
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter
+} from 'components/common/TableAdvancedFilters';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import {
+    FiltersArea,
+    SearchInput,
+    TableContainer,
+    Toolbar
+} from '../sharedStyles';
+import { getOwnerColumns } from './columns';
+import {
+    INITIAL_OWNER_ADVANCED_FILTERS,
+    OwnerAdvancedFiltersState,
+    OwnerTableFilters
+} from './filters';
 
 export const OwnerTable: React.FC = () => {
     const [owners, setOwners] = useState<IOwner[]>([]);
@@ -14,10 +32,29 @@ export const OwnerTable: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingOwner, setEditingOwner] = useState<IOwner | null>(null);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] = useState<OwnerAdvancedFiltersState>(
+        INITIAL_OWNER_ADVANCED_FILTERS
+    );
+    const [appliedFilters, setAppliedFilters] =
+        useState<OwnerAdvancedFiltersState>(INITIAL_OWNER_ADVANCED_FILTERS);
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({ ...appliedFilters });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_OWNER_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_OWNER_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchOwners = useCallback(async () => {
         setLoading(true);
@@ -26,7 +63,17 @@ export const OwnerTable: React.FC = () => {
             const response = await OwnerService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                search_term: searchText || undefined
+                search_term: normalizeStringFilter(searchText),
+                name: normalizeStringFilter(appliedFilters.name),
+                document_number: normalizeStringFilter(
+                    appliedFilters.document_number
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                )
             });
             setOwners(response.data);
             setTotal(response.total);
@@ -35,14 +82,21 @@ export const OwnerTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [searchText, tableParams]);
+    }, [searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchOwners();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchOwners]);
+
+    const handleTableChange = (pagination: TablePaginationConfig) => {
+        setTableParams({
+            current: pagination.current || 1,
+            pageSize: pagination.pageSize || 10
+        });
+    };
 
     const handleCreateNew = () => {
         setEditingOwner(null);
@@ -54,40 +108,13 @@ export const OwnerTable: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const columns = [
-        {
-            title: 'Nome',
-            dataIndex: 'name',
-            key: 'name',
-            sorter: (a: IOwner, b: IOwner) => a.name.localeCompare(b.name)
-        },
-        {
-            title: 'Documento (CPF/CNPJ)',
-            dataIndex: 'document_number',
-            key: 'document_number',
-            render: (documentNumber: string | null) => documentNumber || '-'
-        },
-        {
-            title: 'Ações',
-            key: 'actions',
-            align: 'right' as const,
-            render: (_: unknown, record: IOwner) => (
-                <Tooltip title="Editar Proprietário">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined style={{ color: '#0e90e2' }} />}
-                        onClick={() => handleEdit(record)}
-                    />
-                </Tooltip>
-            )
-        }
-    ];
+    const columns = getOwnerColumns({ onEdit: handleEdit });
 
     return (
         <TableContainer>
             <Toolbar>
                 <FiltersArea>
-                    <Input.Search
+                    <SearchInput
                         placeholder="Buscar por nome ou documento..."
                         allowClear
                         onChange={(event) => {
@@ -97,7 +124,11 @@ export const OwnerTable: React.FC = () => {
                                 current: 1
                             }));
                         }}
-                        style={{ width: 280 }}
+                    />
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
                     />
                 </FiltersArea>
                 <Space>
@@ -117,17 +148,21 @@ export const OwnerTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <OwnerTableFilters
+                isOpen={isAdvancedOpen}
+                draftFilters={draftFilters}
+                onChange={setDraftFilters}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            />
+
             <Table
                 columns={columns}
                 dataSource={owners}
                 rowKey="key"
                 loading={loading}
-                onChange={(pagination) => {
-                    setTableParams({
-                        current: pagination.current || 1,
-                        pageSize: pagination.pageSize || 10
-                    });
-                }}
+                onChange={handleTableChange}
                 pagination={{
                     current: tableParams.current,
                     pageSize: tableParams.pageSize,
