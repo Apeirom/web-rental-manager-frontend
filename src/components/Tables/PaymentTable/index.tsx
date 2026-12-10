@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Button, Space, Tooltip, Tag } from 'antd';
+import { Table, Button, Input, Space, Tooltip, Tag } from 'antd';
 import type { TablePaginationConfig } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -11,13 +11,37 @@ import {
 import { IPayment } from 'interfaces/payment';
 import { PaymentService } from 'services/payment_service';
 import { PaymentModal } from 'components/Modals/PaymentModal';
-import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
 import {
-    FilterInputNumber,
-    FilterRangePicker,
-    FilterSelect,
-    StyledEditIcon
-} from './styles';
+    AdvancedFilterField,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter,
+    TableAdvancedFilters
+} from 'components/common/TableAdvancedFilters';
+import { FullWidthInputNumber } from 'components/common/TableAdvancedFilters/styles';
+import { FILTER_DEBOUNCE_MS } from 'constants/filters';
+import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+import { FilterRangePicker, FilterSelect, StyledEditIcon } from './styles';
+
+interface PaymentAdvancedFiltersState {
+    min_amount?: number;
+    max_amount?: number;
+    tenant_name: string;
+    owner_name: string;
+    real_estate_name: string;
+    property_name: string;
+    property_address: string;
+}
+
+const INITIAL_PAYMENT_ADVANCED_FILTERS: PaymentAdvancedFiltersState = {
+    min_amount: undefined,
+    max_amount: undefined,
+    tenant_name: '',
+    owner_name: '',
+    real_estate_name: '',
+    property_name: '',
+    property_address: ''
+};
 
 export const PaymentTable: React.FC = () => {
     const [payments, setPayments] = useState<IPayment[]>([]);
@@ -26,14 +50,33 @@ export const PaymentTable: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
     const [editingPayment, setEditingPayment] = useState<IPayment | null>(null);
 
-    const [amountFilter, setAmountFilter] = useState<number | null>(null);
     const [dateRange, setDateRange] = useState<[string, string] | null>(null);
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(false);
+    const [draftFilters, setDraftFilters] =
+        useState<PaymentAdvancedFiltersState>(INITIAL_PAYMENT_ADVANCED_FILTERS);
+    const [appliedFilters, setAppliedFilters] =
+        useState<PaymentAdvancedFiltersState>(INITIAL_PAYMENT_ADVANCED_FILTERS);
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({
+        ...appliedFilters
+    });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_PAYMENT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_PAYMENT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchPayments = useCallback(async () => {
         setLoading(true);
@@ -52,10 +95,22 @@ export const PaymentTable: React.FC = () => {
             const response = await PaymentService.getPaginate({
                 skip,
                 limit: tableParams.pageSize,
-                amount: amountFilter || undefined,
+                min_amount: appliedFilters.min_amount,
+                max_amount: appliedFilters.max_amount,
                 start_date: startDate,
                 end_date: endDate,
-                is_linked: isLinkedParam
+                is_linked: isLinkedParam,
+                tenant_name: normalizeStringFilter(appliedFilters.tenant_name),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
+                real_estate_name: normalizeStringFilter(
+                    appliedFilters.real_estate_name
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                )
             });
             setPayments(response.data);
             setTotal(response.total);
@@ -64,12 +119,12 @@ export const PaymentTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [tableParams, dateRange, statusFilter, amountFilter]);
+    }, [tableParams, dateRange, statusFilter, appliedFilters]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchPayments();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchPayments]);
 
@@ -148,19 +203,6 @@ export const PaymentTable: React.FC = () => {
             <Toolbar>
                 <FiltersArea>
                     <Space size="middle" wrap>
-                        <FilterInputNumber
-                            placeholder="Buscar por Valor (R$)"
-                            onChange={(val) => {
-                                setAmountFilter(
-                                    val !== null ? Number(val) : null
-                                );
-                                setTableParams((prev) => ({
-                                    ...prev,
-                                    current: 1
-                                }));
-                            }}
-                            decimalSeparator=","
-                        />
                         <FilterRangePicker
                             placeholder={['Data Inicial', 'Data Final']}
                             format="YYYY-MM-DD"
@@ -198,6 +240,11 @@ export const PaymentTable: React.FC = () => {
                                 { value: 'linked', label: 'Conciliados' }
                             ]}
                         />
+                        <AdvancedFiltersToggleButton
+                            isOpen={isAdvancedOpen}
+                            activeCount={activeAdvancedCount}
+                            onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                        />
                     </Space>
                 </FiltersArea>
                 <Space>
@@ -217,6 +264,109 @@ export const PaymentTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TableAdvancedFilters
+                isOpen={isAdvancedOpen}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            >
+                <AdvancedFilterField label="Valor Mínimo (R$)">
+                    <FullWidthInputNumber
+                        placeholder="0,00"
+                        min={0}
+                        decimalSeparator=","
+                        value={draftFilters.min_amount}
+                        onChange={(val) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                min_amount:
+                                    typeof val === 'number' ? val : undefined
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Valor Máximo (R$)">
+                    <FullWidthInputNumber
+                        placeholder="0,00"
+                        min={0}
+                        decimalSeparator=","
+                        value={draftFilters.max_amount}
+                        onChange={(val) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                max_amount:
+                                    typeof val === 'number' ? val : undefined
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Inquilino (extrato vinculado)">
+                    <Input
+                        placeholder="Nome do inquilino"
+                        allowClear
+                        value={draftFilters.tenant_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                tenant_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Proprietário (extrato vinculado)">
+                    <Input
+                        placeholder="Nome do proprietário"
+                        allowClear
+                        value={draftFilters.owner_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                owner_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Imobiliária (extrato vinculado)">
+                    <Input
+                        placeholder="Nome da imobiliária"
+                        allowClear
+                        value={draftFilters.real_estate_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                real_estate_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Imóvel (extrato vinculado)">
+                    <Input
+                        placeholder="Nome do imóvel"
+                        allowClear
+                        value={draftFilters.property_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Endereço (extrato vinculado)">
+                    <Input
+                        placeholder="Rua, número ou bairro"
+                        allowClear
+                        value={draftFilters.property_address}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_address: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+            </TableAdvancedFilters>
+
             <Table
                 columns={columns}
                 dataSource={payments}

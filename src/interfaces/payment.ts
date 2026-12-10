@@ -28,7 +28,14 @@ export interface GetPaymentsParams {
     skip?: number;
     limit?: number;
     amount?: number;
+    min_amount?: number;
+    max_amount?: number;
     start_date?: string;
     end_date?: string;
     is_linked?: boolean;
+    tenant_name?: string;
+    owner_name?: string;
+    real_estate_name?: string;
+    property_name?: string;
+    property_address?: string;
 }

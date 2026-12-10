@@ -13,7 +13,36 @@ import { PlusOutlined, EditOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IContract } from 'interfaces/contract';
 import { ContractService } from 'services/contract_service';
 import { ContractModal } from 'components/Modals/ContractModal';
+import {
+    AdvancedFilterField,
+    AdvancedFiltersToggleButton,
+    countActiveFilters,
+    normalizeStringFilter,
+    TableAdvancedFilters
+} from 'components/common/TableAdvancedFilters';
+import { FullWidthSelect } from 'components/common/TableAdvancedFilters/styles';
+import { FILTER_DEBOUNCE_MS, GUARANTEE_TYPE_OPTIONS } from 'constants/filters';
 import { TableContainer, Toolbar, FiltersArea } from '../sharedStyles';
+
+interface ContractAdvancedFiltersState {
+    tenant_name: string;
+    owner_name: string;
+    real_estate_name: string;
+    property_name: string;
+    property_address: string;
+    room_name: string;
+    guarantee_type?: string;
+}
+
+const INITIAL_CONTRACT_ADVANCED_FILTERS: ContractAdvancedFiltersState = {
+    tenant_name: '',
+    owner_name: '',
+    real_estate_name: '',
+    property_name: '',
+    property_address: '',
+    room_name: '',
+    guarantee_type: undefined
+};
 
 export const ContractTable: React.FC = () => {
     const [contracts, setContracts] = useState<IContract[]>([]);
@@ -25,11 +54,35 @@ export const ContractTable: React.FC = () => {
     );
     const [onlyActiveContracts, setOnlyActiveContracts] = useState(true);
     const [searchText, setSearchText] = useState('');
+    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [draftFilters, setDraftFilters] =
+        useState<ContractAdvancedFiltersState>(
+            INITIAL_CONTRACT_ADVANCED_FILTERS
+        );
+    const [appliedFilters, setAppliedFilters] =
+        useState<ContractAdvancedFiltersState>(
+            INITIAL_CONTRACT_ADVANCED_FILTERS
+        );
 
     const [tableParams, setTableParams] = useState({
         current: 1,
         pageSize: 10
     });
+
+    const activeAdvancedCount = countActiveFilters({
+        ...appliedFilters
+    });
+
+    const handleApplyAdvancedFilters = () => {
+        setAppliedFilters({ ...draftFilters });
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
+
+    const handleClearAdvancedFilters = () => {
+        setDraftFilters(INITIAL_CONTRACT_ADVANCED_FILTERS);
+        setAppliedFilters(INITIAL_CONTRACT_ADVANCED_FILTERS);
+        setTableParams((prev) => ({ ...prev, current: 1 }));
+    };
 
     const fetchContracts = useCallback(async () => {
         setLoading(true);
@@ -39,7 +92,20 @@ export const ContractTable: React.FC = () => {
                 skip,
                 limit: tableParams.pageSize,
                 status: onlyActiveContracts ? 'active' : undefined,
-                search_term: searchText || undefined
+                search_term: normalizeStringFilter(searchText),
+                tenant_name: normalizeStringFilter(appliedFilters.tenant_name),
+                owner_name: normalizeStringFilter(appliedFilters.owner_name),
+                real_estate_name: normalizeStringFilter(
+                    appliedFilters.real_estate_name
+                ),
+                property_name: normalizeStringFilter(
+                    appliedFilters.property_name
+                ),
+                property_address: normalizeStringFilter(
+                    appliedFilters.property_address
+                ),
+                room_name: normalizeStringFilter(appliedFilters.room_name),
+                guarantee_type: appliedFilters.guarantee_type
             });
             setContracts(response.data);
             setTotal(response.total);
@@ -48,12 +114,12 @@ export const ContractTable: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [onlyActiveContracts, searchText, tableParams]);
+    }, [onlyActiveContracts, searchText, appliedFilters, tableParams]);
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
             fetchContracts();
-        }, 500);
+        }, FILTER_DEBOUNCE_MS);
         return () => clearTimeout(timeoutId);
     }, [fetchContracts]);
 
@@ -133,7 +199,7 @@ export const ContractTable: React.FC = () => {
             <Toolbar>
                 <FiltersArea>
                     <Input.Search
-                        placeholder="Buscar por inquilino ou imóvel..."
+                        placeholder="Buscar por inquilino, imóvel, endereço ou imobiliária..."
                         allowClear
                         onChange={(e) => {
                             setSearchText(e.target.value);
@@ -157,6 +223,12 @@ export const ContractTable: React.FC = () => {
                             Apenas Contratos Ativos
                         </span>
                     </Space>
+
+                    <AdvancedFiltersToggleButton
+                        isOpen={isAdvancedOpen}
+                        activeCount={activeAdvancedCount}
+                        onToggle={() => setIsAdvancedOpen((prev) => !prev)}
+                    />
                 </FiltersArea>
 
                 <Space>
@@ -176,6 +248,106 @@ export const ContractTable: React.FC = () => {
                     </Button>
                 </Space>
             </Toolbar>
+
+            <TableAdvancedFilters
+                isOpen={isAdvancedOpen}
+                onApply={handleApplyAdvancedFilters}
+                onClear={handleClearAdvancedFilters}
+            >
+                <AdvancedFilterField label="Inquilino">
+                    <Input
+                        placeholder="Nome do inquilino"
+                        allowClear
+                        value={draftFilters.tenant_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                tenant_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Proprietário">
+                    <Input
+                        placeholder="Nome do proprietário"
+                        allowClear
+                        value={draftFilters.owner_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                owner_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Imobiliária">
+                    <Input
+                        placeholder="Nome da imobiliária"
+                        allowClear
+                        value={draftFilters.real_estate_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                real_estate_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Nome do Imóvel">
+                    <Input
+                        placeholder="Nome do imóvel"
+                        allowClear
+                        value={draftFilters.property_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Endereço do Imóvel">
+                    <Input
+                        placeholder="Rua, número ou bairro"
+                        allowClear
+                        value={draftFilters.property_address}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                property_address: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Quarto / Unidade">
+                    <Input
+                        placeholder="Ex: Quarto 101"
+                        allowClear
+                        value={draftFilters.room_name}
+                        onChange={(e) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                room_name: e.target.value
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+                <AdvancedFilterField label="Tipo de Garantia">
+                    <FullWidthSelect
+                        placeholder="Todos os tipos"
+                        allowClear
+                        value={draftFilters.guarantee_type}
+                        options={GUARANTEE_TYPE_OPTIONS}
+                        onChange={(val) =>
+                            setDraftFilters((prev) => ({
+                                ...prev,
+                                guarantee_type:
+                                    typeof val === 'string' ? val : undefined
+                            }))
+                        }
+                    />
+                </AdvancedFilterField>
+            </TableAdvancedFilters>
 
             <Table
                 columns={columns}
