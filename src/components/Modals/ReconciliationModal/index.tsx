@@ -1,24 +1,35 @@
-// src/components/Modals/ReconciliationModal/index.tsx
-import React, { useEffect, useState, useCallback } from 'react';
-import { message, Button, Spin, Alert } from 'antd';
-import {
-    ApiOutlined,
-    CheckCircleOutlined,
-    CloseCircleOutlined,
-    FrownOutlined
-} from '@ant-design/icons';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { message, Button, Spin, Tag, Popconfirm, Badge } from 'antd';
+import type { CollapseProps } from 'antd';
+import { CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 
-// IMPORTAÇÕES ATUALIZADAS
+import { RECONCILIATION_MATCH_GROUPS } from 'constants/extract';
 import { IExtractBatch } from 'interfaces/extract_batch';
-import { IPayment } from 'interfaces/payment';
+import { IReconciliationCandidate } from 'interfaces/payment';
 import { ExtractBatchService } from 'services/extract_service';
 import { PaymentService } from 'services/payment_service';
-
+import { formatBRL, formatDate } from 'utils/formatters';
 import { notifyApiError } from 'utils/error_handler';
 import { StyledModal } from '../sharedStyles';
-import { SummaryContainer, CandidateCard, EmptyStateContainer } from './styles';
+import {
+    AmountDelta,
+    AmountStack,
+    AmountValue,
+    CandidateCard,
+    CandidateList,
+    DateInfo,
+    EmptyStateContainer,
+    EmptyStateIcon,
+    GroupHeaderRow,
+    GroupHeaderTitle,
+    GroupsCollapse,
+    LoadingContainer,
+    ModalTitleIcon,
+    StatusAlert,
+    SummaryCell,
+    SummaryContainer
+} from './styles';
 
-// Alterado para receber 'batch' em vez de 'extract'
 interface ReconciliationModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -26,22 +37,24 @@ interface ReconciliationModalProps {
     batch: IExtractBatch | null;
 }
 
-const formatBRL = (val: number): string =>
-    new Intl.NumberFormat('pt-BR', {
-        style: 'currency',
-        currency: 'BRL'
-    }).format(val);
+const formatSignedBRL = (diff: number): string => {
+    const sign = diff > 0 ? '+' : '-';
+    return `${sign}${formatBRL(Math.abs(diff))}`;
+};
 
 export const ReconciliationModal: React.FC<ReconciliationModalProps> = ({
     isOpen,
     onClose,
     onSuccess,
-    batch // NOVO
+    batch
 }) => {
     const [loading, setLoading] = useState<boolean>(false);
     const [linkingId, setLinkingId] = useState<string | null>(null);
-    const [candidates, setCandidates] = useState<IPayment[]>([]);
+    const [candidates, setCandidates] = useState<IReconciliationCandidate[]>(
+        []
+    );
     const [statusMessage, setStatusMessage] = useState<string>('');
+    const [activeGroupKeys, setActiveGroupKeys] = useState<string[]>([]);
 
     const [reconStatus, setReconStatus] = useState<
         'pending' | 'success' | 'alreadyLinked'
@@ -52,19 +65,30 @@ export const ReconciliationModal: React.FC<ReconciliationModalProps> = ({
 
         setLoading(true);
         try {
-            // Nova chamada ao Batch Service
             const res = await ExtractBatchService.getReconciliationCandidates(
                 batch.key
             );
-            setCandidates(res.candidates || []);
+            const nextCandidates = res.candidates || [];
+            setCandidates(nextCandidates);
             setStatusMessage(res.message);
             setReconStatus(res.status);
+
+            const firstAvailableGroup = RECONCILIATION_MATCH_GROUPS.find(
+                (group) =>
+                    nextCandidates.some(
+                        (candidate) => candidate.match_type === group.key
+                    )
+            );
+            setActiveGroupKeys(
+                firstAvailableGroup ? [firstAvailableGroup.key] : []
+            );
         } catch (error: unknown) {
             await notifyApiError(
                 error,
                 'Erro ao buscar informações de conciliação.'
             );
             setCandidates([]);
+            setActiveGroupKeys([]);
         } finally {
             setLoading(false);
         }
@@ -76,47 +100,158 @@ export const ReconciliationModal: React.FC<ReconciliationModalProps> = ({
         }
     }, [isOpen, batch, fetchCandidates]);
 
-    const handleLinkPayment = async (payment: IPayment): Promise<void> => {
-        if (!batch?.key) return;
-        setLinkingId(payment.key);
+    const handleLinkPayment = useCallback(
+        async (payment: IReconciliationCandidate): Promise<void> => {
+            if (!batch?.key) return;
+            setLinkingId(payment.key);
 
-        try {
-            await PaymentService.update(payment.key, {
-                payment_date: payment.payment_date,
-                amount: payment.amount,
-                extract_batch_key: batch.key // ATUALIZADO
-            });
-            message.success('Pagamento conciliado com sucesso!');
-            onSuccess();
-            onClose();
-        } catch (error: unknown) {
-            await notifyApiError(error, 'Erro ao vincular o pagamento.');
-        } finally {
-            setLinkingId(null);
-        }
-    };
+            try {
+                await PaymentService.update(payment.key, {
+                    payment_date: payment.payment_date,
+                    amount: payment.amount,
+                    extract_batch_key: batch.key
+                });
+                message.success('Pagamento conciliado com sucesso!');
+                onSuccess();
+                onClose();
+            } catch (error: unknown) {
+                await notifyApiError(error, 'Erro ao vincular o pagamento.');
+            } finally {
+                setLinkingId(null);
+            }
+        },
+        [batch?.key, onClose, onSuccess]
+    );
 
-    const handleUnlinkPayment = async (payment: IPayment): Promise<void> => {
-        setLinkingId(payment.key);
-        try {
-            await PaymentService.update(payment.key, {
-                payment_date: payment.payment_date,
-                amount: payment.amount,
-                extract_batch_key: undefined // ATUALIZADO: Passamos undefined ou null para desvincular
-            });
-            message.success('Vínculo desfeito com sucesso!');
-            onSuccess();
-            onClose();
-        } catch (error: unknown) {
-            await notifyApiError(error, 'Erro ao desvincular o pagamento.');
-        } finally {
-            setLinkingId(null);
-        }
-    };
+    const handleUnlinkPayment = useCallback(
+        async (payment: IReconciliationCandidate): Promise<void> => {
+            setLinkingId(payment.key);
+            try {
+                await PaymentService.update(payment.key, {
+                    payment_date: payment.payment_date,
+                    amount: payment.amount,
+                    extract_batch_key: undefined
+                });
+                message.success('Vínculo desfeito com sucesso!');
+                onSuccess();
+                onClose();
+            } catch (error: unknown) {
+                await notifyApiError(error, 'Erro ao desvincular o pagamento.');
+            } finally {
+                setLinkingId(null);
+            }
+        },
+        [onClose, onSuccess]
+    );
+
+    const collapseItems: CollapseProps['items'] = useMemo(() => {
+        if (!batch || reconStatus === 'alreadyLinked') return [];
+
+        return RECONCILIATION_MATCH_GROUPS.map((group) => {
+            const groupCandidates = candidates.filter(
+                (candidate) => candidate.match_type === group.key
+            );
+            if (groupCandidates.length === 0) {
+                return null;
+            }
+
+            return {
+                key: group.key,
+                label: (
+                    <GroupHeaderRow>
+                        <GroupHeaderTitle>
+                            <span>{group.title}</span>
+                            <Badge
+                                count={groupCandidates.length}
+                                showZero={false}
+                            />
+                        </GroupHeaderTitle>
+                        <Tag color={group.tagColor}>{group.tagLabel}</Tag>
+                    </GroupHeaderRow>
+                ),
+                children: (
+                    <CandidateList>
+                        {groupCandidates.map((payment) => {
+                            const amountDiff = Number(
+                                (
+                                    payment.amount - batch.total_net_transfer
+                                ).toFixed(2)
+                            );
+                            const hasAmountDifference = amountDiff !== 0;
+                            const isDisabled =
+                                linkingId !== null && linkingId !== payment.key;
+
+                            const linkButton = (
+                                <Button
+                                    type="primary"
+                                    icon={<CheckCircleOutlined />}
+                                    loading={linkingId === payment.key}
+                                    disabled={isDisabled}
+                                    onClick={
+                                        hasAmountDifference
+                                            ? undefined
+                                            : () => handleLinkPayment(payment)
+                                    }
+                                >
+                                    Vincular
+                                </Button>
+                            );
+
+                            return (
+                                <CandidateCard
+                                    key={payment.key}
+                                    $highlight={group.key === 'exact_match'}
+                                >
+                                    <DateInfo>
+                                        <small>Data que caiu na conta</small>
+                                        <strong>
+                                            {formatDate(payment.payment_date)}
+                                        </strong>
+                                    </DateInfo>
+
+                                    <AmountStack>
+                                        <AmountValue>
+                                            {formatBRL(payment.amount)}
+                                        </AmountValue>
+                                        {hasAmountDifference && (
+                                            <AmountDelta
+                                                $isPositive={amountDiff > 0}
+                                            >
+                                                Diferença:{' '}
+                                                {formatSignedBRL(amountDiff)}
+                                            </AmountDelta>
+                                        )}
+                                    </AmountStack>
+
+                                    {hasAmountDifference ? (
+                                        <Popconfirm
+                                            title="Valor diferente do lote"
+                                            description={`O pagamento difere em ${formatSignedBRL(
+                                                amountDiff
+                                            )} do líquido do lote. Confirmar vínculo?`}
+                                            okText="Confirmar"
+                                            cancelText="Cancelar"
+                                            onConfirm={() =>
+                                                handleLinkPayment(payment)
+                                            }
+                                            disabled={isDisabled}
+                                        >
+                                            {linkButton}
+                                        </Popconfirm>
+                                    ) : (
+                                        linkButton
+                                    )}
+                                </CandidateCard>
+                            );
+                        })}
+                    </CandidateList>
+                )
+            };
+        }).filter((item): item is NonNullable<typeof item> => item !== null);
+    }, [batch, candidates, handleLinkPayment, linkingId, reconStatus]);
 
     if (!batch) return null;
 
-    // Lógicas visuais de resumo para Lotes
     const isSingleContract = batch.extracts.length === 1;
     const propertyDisplay = isSingleContract
         ? batch.extracts[0].contract.property.property_name
@@ -129,11 +264,106 @@ export const ReconciliationModal: React.FC<ReconciliationModalProps> = ({
               }`
             : '-';
 
+    const transferDateDisplay = batch.transfer_date
+        ? formatDate(batch.transfer_date)
+        : null;
+
+    const renderContent = (): React.ReactNode => {
+        if (loading) {
+            return (
+                <LoadingContainer>
+                    <Spin size="large" tip="Analisando caixa..." />
+                </LoadingContainer>
+            );
+        }
+
+        if (reconStatus === 'alreadyLinked' && candidates.length > 0) {
+            return (
+                <>
+                    <StatusAlert
+                        message={statusMessage}
+                        type="success"
+                        showIcon
+                    />
+                    <CandidateList>
+                        {candidates.map((payment) => (
+                            <CandidateCard key={payment.key} $highlight>
+                                <DateInfo>
+                                    <small>Data que caiu na conta</small>
+                                    <strong>
+                                        {formatDate(payment.payment_date)}
+                                    </strong>
+                                </DateInfo>
+                                <AmountStack>
+                                    <AmountValue>
+                                        {formatBRL(payment.amount)}
+                                    </AmountValue>
+                                </AmountStack>
+                                <Button
+                                    danger
+                                    type="primary"
+                                    icon={<CloseCircleOutlined />}
+                                    loading={linkingId === payment.key}
+                                    onClick={() => handleUnlinkPayment(payment)}
+                                >
+                                    Desvincular
+                                </Button>
+                            </CandidateCard>
+                        ))}
+                    </CandidateList>
+                </>
+            );
+        }
+
+        if (collapseItems && collapseItems.length > 0) {
+            return (
+                <>
+                    {!batch.transfer_date && (
+                        <StatusAlert
+                            message="Data do repasse não informada neste lote. Exibindo apenas pagamentos com o mesmo valor."
+                            type="info"
+                            showIcon
+                        />
+                    )}
+                    <GroupsCollapse
+                        activeKey={activeGroupKeys}
+                        onChange={(keys) =>
+                            setActiveGroupKeys(
+                                Array.isArray(keys)
+                                    ? keys.map(String)
+                                    : [String(keys)]
+                            )
+                        }
+                        items={collapseItems}
+                    />
+                </>
+            );
+        }
+
+        return (
+            <EmptyStateContainer>
+                <EmptyStateIcon />
+                <p>
+                    Não encontramos nenhum pagamento <strong>pendente</strong>{' '}
+                    compatível com o valor {formatBRL(batch.total_net_transfer)}
+                    {transferDateDisplay
+                        ? ` ou a data ${transferDateDisplay}`
+                        : ''}
+                    .
+                </p>
+                <small>
+                    Vá até a tela de Pagamentos e registre o recebimento caso
+                    ele já tenha caído na conta.
+                </small>
+            </EmptyStateContainer>
+        );
+    };
+
     return (
         <StyledModal
             title={
                 <span>
-                    <ApiOutlined style={{ marginRight: 8, color: '#0e90e2' }} />
+                    <ModalTitleIcon />
                     Conciliar Pagamento
                 </span>
             }
@@ -141,107 +371,36 @@ export const ReconciliationModal: React.FC<ReconciliationModalProps> = ({
             onCancel={onClose}
             footer={null}
             destroyOnHidden
-            width={600}
+            width={680}
         >
             <SummaryContainer>
-                <div>
+                <SummaryCell>
                     <span className="label">Imóvel / Lote</span>
                     <span className="value">{propertyDisplay}</span>
-                </div>
-                <div>
+                </SummaryCell>
+                <SummaryCell>
                     <span className="label">Referência</span>
                     <span className="value">{refDisplay}</span>
-                </div>
-                <div style={{ textAlign: 'right' }}>
+                </SummaryCell>
+                <SummaryCell>
+                    <span className="label">Data do Repasse</span>
+                    <span
+                        className={
+                            transferDateDisplay ? 'value' : 'value muted'
+                        }
+                    >
+                        {transferDateDisplay || 'Não informada'}
+                    </span>
+                </SummaryCell>
+                <SummaryCell $alignRight>
                     <span className="label">Valor Líquido Buscado</span>
                     <span className="value target-amount">
-                        {/* ATUALIZADO: Agora busca a soma total do lote */}
                         {formatBRL(batch.total_net_transfer)}
                     </span>
-                </div>
+                </SummaryCell>
             </SummaryContainer>
 
-            {loading ? (
-                <div style={{ textAlign: 'center', padding: '40px 0' }}>
-                    <Spin size="large" tip="Analisando caixa..." />
-                </div>
-            ) : (
-                <>
-                    {candidates.length > 0 ? (
-                        <>
-                            <Alert
-                                message={statusMessage}
-                                type={
-                                    reconStatus === 'alreadyLinked'
-                                        ? 'success'
-                                        : 'info'
-                                }
-                                showIcon
-                                style={{ marginBottom: 16 }}
-                            />
-                            {candidates.map((payment) => (
-                                <CandidateCard key={payment.key}>
-                                    <div className="date-info">
-                                        <small>Data que caiu na conta</small>
-                                        <strong>
-                                            {new Date(
-                                                `${payment.payment_date}T12:00:00Z`
-                                            ).toLocaleDateString('pt-BR')}
-                                        </strong>
-                                    </div>
-                                    <div className="amount-info">
-                                        {formatBRL(payment.amount)}
-                                    </div>
-
-                                    {reconStatus === 'alreadyLinked' ? (
-                                        <Button
-                                            danger
-                                            type="primary"
-                                            icon={<CloseCircleOutlined />}
-                                            loading={linkingId === payment.key}
-                                            onClick={() =>
-                                                handleUnlinkPayment(payment)
-                                            }
-                                        >
-                                            Desvincular
-                                        </Button>
-                                    ) : (
-                                        <Button
-                                            type="primary"
-                                            icon={<CheckCircleOutlined />}
-                                            loading={linkingId === payment.key}
-                                            disabled={
-                                                linkingId !== null &&
-                                                linkingId !== payment.key
-                                            }
-                                            onClick={() =>
-                                                handleLinkPayment(payment)
-                                            }
-                                        >
-                                            Vincular
-                                        </Button>
-                                    )}
-                                </CandidateCard>
-                            ))}
-                        </>
-                    ) : (
-                        <EmptyStateContainer>
-                            <FrownOutlined
-                                style={{ fontSize: 32, color: '#ffc078' }}
-                            />
-                            <p>
-                                Não encontramos nenhum pagamento{' '}
-                                <strong>pendente</strong> no valor exato de{' '}
-                                {formatBRL(batch.total_net_transfer)}.
-                            </p>
-                            <small>
-                                Vá até a tela de Pagamentos e registre o
-                                recebimento caso ele já tenha caído na conta.
-                            </small>
-                        </EmptyStateContainer>
-                    )}
-                </>
-            )}
+            {renderContent()}
         </StyledModal>
     );
 };

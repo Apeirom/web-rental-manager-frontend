@@ -18,10 +18,20 @@ export interface IPaymentUpdatePayload {
     extract_batch_key?: string | null;
 }
 
+export type ReconciliationMatchType =
+    | 'exact_match'
+    | 'same_date'
+    | 'same_amount'
+    | 'linked';
+
+export interface IReconciliationCandidate extends IPayment {
+    match_type: ReconciliationMatchType;
+}
+
 export interface IPaymentReconciliation {
     status: 'pending' | 'success' | 'alreadyLinked';
     message: string;
-    candidates?: IPayment[] | null;
+    candidates?: IReconciliationCandidate[] | null;
 }
 
 export interface GetPaymentsParams {
