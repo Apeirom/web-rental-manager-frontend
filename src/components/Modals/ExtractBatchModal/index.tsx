@@ -3,10 +3,13 @@ import { Form, Button, message, Tooltip, Collapse } from 'antd';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { UploadChangeParam } from 'antd/es/upload';
 import type { UploadFile } from 'antd/es/upload/interface';
+import dayjs from 'dayjs';
 
 import {
     EXTRACT_ITEM_CATEGORIES,
-    DUPLICATE_EXTRACT_ERROR_CODE
+    DUPLICATE_EXTRACT_ERROR_CODE,
+    TRANSFER_DATE_ISO_FORMAT,
+    TRANSFER_DATE_DISPLAY_FORMAT
 } from 'constants/extract';
 import { IExtractBatch, IExtractBatchPayload } from 'interfaces/extract_batch';
 import { IExtractItemPayload } from 'interfaces/extract_item';
@@ -34,7 +37,9 @@ import {
     SplitLayout,
     LeftPane,
     RightPane,
-    StyledCollapse
+    StyledCollapse,
+    BatchMetaCard,
+    FullWidthDatePicker
 } from './styles';
 
 interface ExtractBatchModalProps {
@@ -97,7 +102,12 @@ export const ExtractBatchModal: React.FC<ExtractBatchModalProps> = ({
                     }
                 );
 
-                form.setFieldsValue({ extracts: mappedExtracts });
+                form.setFieldsValue({
+                    transfer_date: initialData.transfer_date
+                        ? dayjs(initialData.transfer_date)
+                        : null,
+                    extracts: mappedExtracts
+                });
                 if (initialData.file_path)
                     setPdfPreviewUrl(initialData.file_path);
             } catch (error) {
@@ -111,6 +121,7 @@ export const ExtractBatchModal: React.FC<ExtractBatchModalProps> = ({
         } else if (isOpen) {
             form.resetFields();
             form.setFieldsValue({
+                transfer_date: null,
                 extracts: [
                     {
                         contract_key: '',
@@ -231,9 +242,14 @@ export const ExtractBatchModal: React.FC<ExtractBatchModalProps> = ({
                 filePathPayload = pdfPreviewUrl ? undefined : null;
             }
 
+            const transferDatePayload = values.transfer_date
+                ? values.transfer_date.format(TRANSFER_DATE_ISO_FORMAT)
+                : null;
+
             const payload: IExtractBatchPayload = {
                 extracts: finalExtracts,
-                file_path: filePathPayload
+                file_path: filePathPayload,
+                transfer_date: transferDatePayload
             };
 
             let savedBatch: IExtractBatch;
@@ -337,9 +353,14 @@ export const ExtractBatchModal: React.FC<ExtractBatchModalProps> = ({
                     filePathPayload = pdfPreviewUrl ? undefined : null;
                 }
 
+                const transferDatePayload = values.transfer_date
+                    ? values.transfer_date.format(TRANSFER_DATE_ISO_FORMAT)
+                    : null;
+
                 setPendingBatchPayload({
                     extracts: finalExtracts,
-                    file_path: filePathPayload
+                    file_path: filePathPayload,
+                    transfer_date: transferDatePayload
                 });
                 setDuplicateModalOpen(true);
             } else {
@@ -428,6 +449,19 @@ export const ExtractBatchModal: React.FC<ExtractBatchModalProps> = ({
                             onFinish={handleSubmit}
                         >
                             <ExtractBatchTotals />
+
+                            <BatchMetaCard>
+                                <Form.Item
+                                    label="Data do Repasse (Opcional)"
+                                    name="transfer_date"
+                                >
+                                    <FullWidthDatePicker
+                                        format={TRANSFER_DATE_DISPLAY_FORMAT}
+                                        placeholder="Selecione a data do repasse"
+                                        allowClear
+                                    />
+                                </Form.Item>
+                            </BatchMetaCard>
 
                             <Form.List name="extracts">
                                 {(fields, { add, remove }) => (

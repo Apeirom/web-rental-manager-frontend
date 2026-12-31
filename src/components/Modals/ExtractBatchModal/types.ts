@@ -1,4 +1,4 @@
-// src/components/Modals/ExtractBatchModal/types.ts
+import { Dayjs } from 'dayjs';
 import { ExtractItemCategory } from 'constants/extract';
 import { IExtractItemPayload } from 'interfaces/extract_item';
 
@@ -15,5 +15,6 @@ export interface IFormExtract {
 }
 
 export interface IFormValues {
+    transfer_date?: Dayjs | null;
     extracts: IFormExtract[];
 }
