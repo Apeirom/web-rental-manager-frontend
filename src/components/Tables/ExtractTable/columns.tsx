@@ -5,7 +5,7 @@ import { CheckCircleOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { IExtract } from 'interfaces/extract';
 import { IExtractBatch } from 'interfaces/extract_batch';
 import { IProperty } from 'interfaces/property';
-import { formatBRL } from 'utils/formatters';
+import { formatBRL, formatDate } from 'utils/formatters';
 import {
     BatchFolderIcon,
     EditActionIcon,
@@ -142,6 +142,13 @@ export const getExtractBatchColumns = ({
             );
             return uniqueRefs.join(', ');
         }
+    },
+    {
+        title: 'Data Repasse',
+        dataIndex: 'transfer_date',
+        key: 'transfer_date',
+        render: (transferDate?: string | null) =>
+            transferDate ? formatDate(transferDate) : '-'
     },
     {
         title: 'Líquido Total',

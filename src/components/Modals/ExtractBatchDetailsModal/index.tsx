@@ -153,6 +153,12 @@ export const ExtractBatchDetailsModal: React.FC<
                         <TotalValue>
                             {formatBRL(batch.total_net_transfer)}
                         </TotalValue>
+                        <MetaInfo>
+                            Data do Repasse:{' '}
+                            {batch.transfer_date
+                                ? formatDate(batch.transfer_date)
+                                : 'Não informada'}
+                        </MetaInfo>
                     </SummaryMetric>
 
                     <Space direction="vertical" align="end" size={4}>

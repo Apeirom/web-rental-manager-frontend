@@ -89,3 +89,30 @@ export const EXTRACT_DYNAMIC_CATEGORY_OPTIONS =
 
 export const DUPLICATE_EXTRACT_ERROR_CODE = 'RM-0034';
 export const EXTRACT_CONFIRMATION_COOLDOWN_SECONDS = 3;
+
+export const TRANSFER_DATE_ISO_FORMAT = 'YYYY-MM-DD';
+export const TRANSFER_DATE_DISPLAY_FORMAT = 'DD/MM/YYYY';
+
+export const RECONCILIATION_MATCH_GROUPS = [
+    {
+        key: 'exact_match',
+        title: 'Correspondência Exata',
+        subtitle: 'Mesmo dia e mesmo valor',
+        tagColor: 'success',
+        tagLabel: 'Recomendado'
+    },
+    {
+        key: 'same_date',
+        title: 'Mesmo Dia • Valor Diferente',
+        subtitle: 'Mesma data de repasse, valor divergente',
+        tagColor: 'warning',
+        tagLabel: 'Valor diferente'
+    },
+    {
+        key: 'same_amount',
+        title: 'Mesmo Valor • Outro Dia',
+        subtitle: 'Mesmo valor líquido, data diferente',
+        tagColor: 'processing',
+        tagLabel: 'Outra data'
+    }
+] as const;

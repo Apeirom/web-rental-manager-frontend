@@ -1,6 +1,6 @@
 // src/components/Modals/ExtractBatchModal/styles.ts
 import styled from 'styled-components';
-import { Form, Modal, Collapse } from 'antd';
+import { Form, Modal, Collapse, DatePicker } from 'antd';
 
 export const WideModal = styled(Modal)`
     .ant-modal-content {
@@ -121,6 +121,22 @@ export const SummaryItem = styled.div`
             color: ${({ theme }) => theme.colors?.red9 || '#fa5252'};
         }
     }
+`;
+
+export const BatchMetaCard = styled.div`
+    background-color: ${({ theme }) => theme.colors?.white || '#ffffff'};
+    border: 1px solid ${({ theme }) => theme.colors?.slate4 || '#e9ecef'};
+    border-radius: ${({ theme }) => theme.radii?.md || '8px'};
+    padding: 12px 16px 4px;
+    margin-bottom: 16px;
+
+    .ant-form-item {
+        margin-bottom: 12px;
+    }
+`;
+
+export const FullWidthDatePicker = styled(DatePicker)`
+    width: 100%;
 `;
 
 // ================= ITENS DO FORMULÁRIO =================
