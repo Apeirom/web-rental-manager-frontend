@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import { Button, Space, Switch, Table } from 'antd';
 import type { TablePaginationConfig } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { IExtractBatch } from 'interfaces/extract_batch';
 import { ExtractBatchService } from 'services/extract_service';
-import { ExtractBatchModal } from 'components/Modals/ExtractBatchModal';
 import { ExtractBatchDetailsModal } from 'components/Modals/ExtractBatchDetailsModal';
 import { ReconciliationModal } from 'components/Modals/ReconciliationModal';
 import {
@@ -12,6 +12,10 @@ import {
     countActiveFilters,
     normalizeStringFilter
 } from 'components/common/TableAdvancedFilters';
+import {
+    NEW_EXTRACT_BATCH_ROUTE,
+    EXTRACT_BATCH_EDIT_ROUTE_PREFIX
+} from 'constants/extract';
 import { FILTER_DEBOUNCE_MS } from 'constants/filters';
 import { getExtractBatchColumns, renderExpandedExtracts } from './columns';
 import {
@@ -29,14 +33,11 @@ import {
 } from './styles';
 
 export const ExtractTable: React.FC = () => {
+    const router = useRouter();
     const [batches, setBatches] = useState<IExtractBatch[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(false);
 
-    const [isModalOpen, setIsModalOpen] = useState(false);
-    const [editingBatch, setEditingBatch] = useState<IExtractBatch | null>(
-        null
-    );
     const [viewingBatch, setViewingBatch] = useState<IExtractBatch | null>(
         null
     );
@@ -74,13 +75,11 @@ export const ExtractTable: React.FC = () => {
     };
 
     const handleCreateNew = () => {
-        setEditingBatch(null);
-        setIsModalOpen(true);
+        router.push(NEW_EXTRACT_BATCH_ROUTE);
     };
 
     const handleEdit = (record: IExtractBatch) => {
-        setEditingBatch(record);
-        setIsModalOpen(true);
+        router.push(`${EXTRACT_BATCH_EDIT_ROUTE_PREFIX}/${record.key}`);
     };
 
     const handleReconcile = (record: IExtractBatch) => {
@@ -244,13 +243,6 @@ export const ExtractTable: React.FC = () => {
                 onClose={() => setViewingBatch(null)}
                 onEdit={handleEdit}
                 onReconcile={handleReconcile}
-            />
-
-            <ExtractBatchModal
-                isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                onSuccess={fetchBatches}
-                initialData={editingBatch}
             />
 
             {reconcilingBatch && (

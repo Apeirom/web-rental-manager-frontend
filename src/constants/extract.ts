@@ -93,6 +93,11 @@ export const EXTRACT_CONFIRMATION_COOLDOWN_SECONDS = 3;
 export const TRANSFER_DATE_ISO_FORMAT = 'YYYY-MM-DD';
 export const TRANSFER_DATE_DISPLAY_FORMAT = 'DD/MM/YYYY';
 
+export const CONTROL_EXTRACTS_TAB_KEY = 'extracts';
+export const CONTROL_EXTRACTS_ROUTE = '/controle?tab=extracts';
+export const NEW_EXTRACT_BATCH_ROUTE = '/controle/extratos/novo';
+export const EXTRACT_BATCH_EDIT_ROUTE_PREFIX = '/controle/extratos';
+
 export const RECONCILIATION_MATCH_GROUPS = [
     {
         key: 'exact_match',

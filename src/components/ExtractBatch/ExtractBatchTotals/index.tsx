@@ -1,10 +1,8 @@
-// src/components/Modals/ExtractBatchModal/components/ExtractBatchTotals.tsx
 import React from 'react';
 import { Form, Tooltip } from 'antd';
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { calculateExtractTotals, formatBRL } from 'utils/financial';
-import { StickySummaryCard, SummaryItem } from './styles';
-import { IFormExtract } from './types';
+import { IFormExtract } from '../types';
+import { StickySummaryCard, SummaryItem, HelpIcon } from './styles';
 
 export const ExtractBatchTotals: React.FC = () => {
     return (
@@ -31,19 +29,14 @@ export const ExtractBatchTotals: React.FC = () => {
                             <span className="label">
                                 Taxa Adm (Soma do Lote)
                                 <Tooltip title="Soma das taxas de administração preenchidas no formulário">
-                                    <InfoCircleOutlined
-                                        style={{
-                                            marginLeft: 4,
-                                            cursor: 'help'
-                                        }}
-                                    />
+                                    <HelpIcon />
                                 </Tooltip>
                             </span>
                             <span className="value negative">
                                 - {formatBRL(totalAdminFee)}
                             </span>
                         </SummaryItem>
-                        <SummaryItem style={{ alignItems: 'flex-end' }}>
+                        <SummaryItem $alignEnd>
                             <span className="label">
                                 Líquido Total Esperado
                             </span>
