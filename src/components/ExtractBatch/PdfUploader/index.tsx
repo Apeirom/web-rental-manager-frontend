@@ -1,14 +1,14 @@
-// src/components/Modals/ExtractBatchModal/components/PdfUploader.tsx
 import React from 'react';
 import { Button, Upload, Tooltip, Space } from 'antd';
-import {
-    UploadOutlined,
-    FilePdfOutlined,
-    DeleteOutlined
-} from '@ant-design/icons';
+import { UploadOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { UploadChangeParam } from 'antd/es/upload';
 import type { UploadFile } from 'antd/es/upload/interface';
-import { FloatingUploadButton, DraggerWrapper } from './styles';
+import {
+    PreviewFrame,
+    FloatingUploadButton,
+    DraggerWrapper,
+    StyledPdfIcon
+} from './styles';
 
 interface PdfUploaderProps {
     pdfPreviewUrl: string | null;
@@ -24,7 +24,7 @@ export const PdfUploader: React.FC<PdfUploaderProps> = ({
     if (pdfPreviewUrl) {
         return (
             <>
-                <iframe
+                <PreviewFrame
                     src={`${pdfPreviewUrl}#toolbar=0`}
                     title="Comprovante"
                 />
@@ -62,9 +62,7 @@ export const PdfUploader: React.FC<PdfUploaderProps> = ({
                 accept=".pdf"
             >
                 <p className="ant-upload-drag-icon">
-                    <FilePdfOutlined
-                        style={{ fontSize: 48, color: '#0e90e2' }}
-                    />
+                    <StyledPdfIcon />
                 </p>
                 <p className="ant-upload-text">Anexar Comprovante de Repasse</p>
                 <p className="ant-upload-hint">Formatos suportados: .PDF</p>

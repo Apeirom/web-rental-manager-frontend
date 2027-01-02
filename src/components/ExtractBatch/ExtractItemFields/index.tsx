@@ -1,16 +1,5 @@
-// src/components/Modals/ExtractBatchModal/ExtractItemFields.tsx
 import React, { useState } from 'react';
-import {
-    Form,
-    Input,
-    InputNumber,
-    Button,
-    Modal,
-    Select,
-    Radio,
-    Space,
-    message
-} from 'antd';
+import { Form, Input, InputNumber, Button, Modal, message } from 'antd';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import {
     EXTRACT_DYNAMIC_CATEGORY_OPTIONS,
@@ -19,10 +8,16 @@ import {
 } from 'constants/extract';
 import { parseCurrencyInput } from 'utils/formatters';
 import { formatBRL } from 'utils/financial';
-import { ContractDropdown } from '../../Dropdowns/ContractDropdown';
+import { ContractDropdown } from 'components/Dropdowns/ContractDropdown';
 import {
     FormRow,
     FlexItem,
+    FullWidthInputNumber,
+    FullWidthSelect,
+    FullWidthSpace,
+    FullWidthRadioGroup,
+    HalfWidthRadioButton,
+    FieldLabel,
     SectionTitle,
     DynamicItemList,
     DynamicItemRow
@@ -53,7 +48,6 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
 }) => {
     const form = Form.useFormInstance();
 
-    // Estado inteligente do Modal para saber em qual lista ele vai injetar o dado
     const [modalConfig, setModalConfig] = useState<{
         visible: boolean;
         isCredit: boolean;
@@ -84,7 +78,8 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
         setModalConfig({ ...modalConfig, visible: false });
     };
 
-    const handleCategoryChange = (category: ExtractItemCategory) => {
+    const handleCategoryChange = (value: unknown) => {
+        const category = value as ExtractItemCategory;
         const categoryDefinition = EXTRACT_ITEM_CATEGORIES[category];
         setNewItem((current) => {
             const shouldUpdateDescription =
@@ -123,10 +118,10 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
 
             <FormRow>
                 <FlexItem label="Mês Ref." name={[fieldKey, 'month_ref']}>
-                    <InputNumber min={1} max={12} style={{ width: '100%' }} />
+                    <FullWidthInputNumber min={1} max={12} />
                 </FlexItem>
                 <FlexItem label="Ano Ref." name={[fieldKey, 'year_ref']}>
-                    <InputNumber min={1950} style={{ width: '100%' }} />
+                    <FullWidthInputNumber min={1950} />
                 </FlexItem>
             </FormRow>
 
@@ -136,41 +131,37 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
                     label="Aluguel (R$)"
                     name={[fieldKey, 'fixedItems', 'rent']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
                 <FlexItem
                     label="Multa (R$)"
                     name={[fieldKey, 'fixedItems', 'penalty']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
                 <FlexItem
                     label="Juros (R$)"
                     name={[fieldKey, 'fixedItems', 'interest']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
             </FormRow>
 
-            {/* Form.List CORRETO para os Créditos Dinâmicos */}
             <Form.List name={[fieldKey, 'dynamicCredits']}>
                 {(fields, { add, remove }) => (
                     <>
@@ -247,24 +238,22 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
                     label="IPTU (R$)"
                     name={[fieldKey, 'fixedItems', 'iptu']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
                 <FlexItem
                     label="Água (R$)"
                     name={[fieldKey, 'fixedItems', 'water']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
             </FormRow>
@@ -273,29 +262,26 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
                     label="Taxa de Adm (R$)"
                     name={[fieldKey, 'fixedItems', 'administration_fee']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
                 <FlexItem
                     label="Taxa Bancária (R$)"
                     name={[fieldKey, 'fixedItems', 'bank_fee']}
                 >
-                    <InputNumber
+                    <FullWidthInputNumber
                         min={0}
                         precision={2}
                         decimalSeparator=","
                         parser={parseCurrencyInput}
-                        style={{ width: '100%' }}
                     />
                 </FlexItem>
             </FormRow>
 
-            {/* Form.List CORRETO para os Débitos Dinâmicos */}
             <Form.List name={[fieldKey, 'dynamicDebits']}>
                 {(fields, { add, remove }) => (
                     <>
@@ -387,22 +373,17 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
                 okText="Adicionar"
                 cancelText="Cancelar"
             >
-                <Space direction="vertical" style={{ width: '100%' }}>
+                <FullWidthSpace direction="vertical">
                     <div>
-                        <div style={{ marginBottom: 4, fontWeight: 500 }}>
-                            Categoria
-                        </div>
-                        <Select
-                            style={{ width: '100%' }}
+                        <FieldLabel>Categoria</FieldLabel>
+                        <FullWidthSelect
                             value={newItem.category}
                             onChange={handleCategoryChange}
                             options={EXTRACT_DYNAMIC_CATEGORY_OPTIONS}
                         />
                     </div>
                     <div>
-                        <div style={{ marginBottom: 4, fontWeight: 500 }}>
-                            Descrição
-                        </div>
+                        <FieldLabel>Descrição</FieldLabel>
                         <Input
                             value={newItem.description}
                             onChange={(event) =>
@@ -414,11 +395,8 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
                         />
                     </div>
                     <div>
-                        <div style={{ marginBottom: 4, fontWeight: 500 }}>
-                            Valor (R$)
-                        </div>
-                        <InputNumber
-                            style={{ width: '100%' }}
+                        <FieldLabel>Valor (R$)</FieldLabel>
+                        <FullWidthInputNumber
                             min={0}
                             precision={2}
                             decimalSeparator=","
@@ -427,37 +405,34 @@ export const ExtractItemFields: React.FC<ExtractItemFieldsProps> = ({
                             onChange={(amount) =>
                                 setNewItem((current) => ({
                                     ...current,
-                                    amount: amount || 0
+                                    amount:
+                                        typeof amount === 'number' ? amount : 0
                                 }))
                             }
                         />
                     </div>
                     <div>
-                        <div style={{ marginBottom: 4, fontWeight: 500 }}>
-                            Comportamento do Valor
-                        </div>
-                        <Radio.Group
-                            style={{ width: '100%' }}
+                        <FieldLabel>Comportamento do Valor</FieldLabel>
+                        <FullWidthRadioGroup
                             value={newItem.is_withheld_at_source}
                             onChange={(event) =>
                                 setNewItem((current) => ({
                                     ...current,
-                                    is_withheld_at_source: event.target.value
+                                    is_withheld_at_source: Boolean(
+                                        event.target.value
+                                    )
                                 }))
                             }
                         >
-                            <Radio.Button value style={{ width: '50%' }}>
+                            <HalfWidthRadioButton value>
                                 Retido na Fonte
-                            </Radio.Button>
-                            <Radio.Button
-                                value={false}
-                                style={{ width: '50%' }}
-                            >
+                            </HalfWidthRadioButton>
+                            <HalfWidthRadioButton value={false}>
                                 Repassado
-                            </Radio.Button>
-                        </Radio.Group>
+                            </HalfWidthRadioButton>
+                        </FullWidthRadioGroup>
                     </div>
-                </Space>
+                </FullWidthSpace>
             </Modal>
         </>
     );

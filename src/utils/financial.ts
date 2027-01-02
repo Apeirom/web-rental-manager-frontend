@@ -1,5 +1,5 @@
 // src/utils/financial.ts
-import { IFormExtract } from 'components/Modals/ExtractBatchModal/types';
+import { IFormExtract } from 'components/ExtractBatch/types';
 import { EXTRACT_ITEM_CATEGORIES } from 'constants/extract';
 
 export const calculateExtractTotals = (extract: Partial<IFormExtract>) => {

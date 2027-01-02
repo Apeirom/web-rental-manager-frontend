@@ -1,4 +1,5 @@
 import React from 'react';
+import { useRouter } from 'next/router';
 import { Tabs } from 'antd';
 import { DashboardLayout } from 'components/DashboardLayout';
 import { ContractTable } from 'components/Tables/ContractTable';
@@ -10,7 +11,36 @@ import { GuaranteeTable } from 'components/Tables/GuaranteeTable';
 import { PaymentTable } from 'components/Tables/PaymentTable';
 import { ExtractTable } from 'components/Tables/ExtractTable';
 
+const VALID_CONTROL_TABS = [
+    'contracts',
+    'extracts',
+    'payments',
+    'tenants',
+    'owners',
+    'properties',
+    'real_estates',
+    'guarantees'
+] as const;
+
+const DEFAULT_CONTROL_TAB = 'contracts';
+
 const ControlePage: React.FC = () => {
+    const router = useRouter();
+    const queryTab =
+        typeof router.query.tab === 'string' ? router.query.tab : undefined;
+    const activeTab =
+        queryTab && (VALID_CONTROL_TABS as readonly string[]).includes(queryTab)
+            ? queryTab
+            : DEFAULT_CONTROL_TAB;
+
+    const handleTabChange = (key: string) => {
+        router.replace(
+            { pathname: '/controle', query: { tab: key } },
+            undefined,
+            { shallow: true }
+        );
+    };
+
     return (
         <DashboardLayout>
             <div style={{ marginBottom: '24px' }}>
@@ -30,7 +60,8 @@ const ControlePage: React.FC = () => {
             </div>
 
             <Tabs
-                defaultActiveKey="contracts"
+                activeKey={activeTab}
+                onChange={handleTabChange}
                 type="card"
                 items={[
                     {
